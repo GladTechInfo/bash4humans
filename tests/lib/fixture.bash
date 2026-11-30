@@ -31,6 +31,10 @@ fixture_init() {
   trap "rm -rf -- '$W'" EXIT
   REAL_GIT=$(type -P git) || { echo 'FAIL  git is needed for the tests'; exit 1; }
   export REAL_GIT
+  # the fixtures' own commits and tags: an identity of their own (a CI
+  # runner has none, and this machine's must not end up in them)
+  export GIT_AUTHOR_NAME=b4h-test GIT_AUTHOR_EMAIL=b4h-test@example.invalid
+  export GIT_COMMITTER_NAME=b4h-test GIT_COMMITTER_EMAIL=b4h-test@example.invalid
   chmod +x "$ROOT"/tests/stubs/*
   export PATH=$ROOT/tests/stubs:$PATH
   export FAKE_NET=$W/net FAKE_LOG=$W/net.log
