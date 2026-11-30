@@ -7,13 +7,20 @@
 # Both write to the same path, moved away after each run, so that the screens
 # that show the path are the same. The bash side runs with B4H_VERSION set:
 # the wizard then never offers to edit ~/.bashrc (as p10k inside zsh4humans).
-T=${B4H_TEST_DIR:-/tmp/b4h-test}; W=$T/wizard; mkdir -p "$W/zdot" "$W/cfg" "$W/out"
+# Each case has a directory of its own ($T/wizard/c/ID: rc files, config,
+# history, screens), so WIZARD_JOBS cases (default 10) run at once; nearly all
+# the time is the fixed waits between keys. The results print in list order.
+T=${B4H_TEST_DIR:-/tmp/b4h-test}
 root=$(cd "${BASH_SOURCE[0]%/*}/../.." && pwd)
 . "$root/tests/p10k/wizard-keys.sh"
-cfg=$W/cfg/p10k.cfg
 tool=$(type -P b4h-tool) || tool=$HOME/.cache/bash4humans/deps/bin/b4h-tool
 pause=${WIZARD_PAUSE:-1.2}
+jobs_max=${WIZARD_JOBS:-10}
+ble=$HOME/.cache/bash4humans/deps/ble.sh/ble.sh
 
+# setup_case: $W's rc files, for one case (W and cfg set by the caller)
+setup_case() {
+mkdir -p "$W/zdot" "$W/cfg" "$W/out"
 # zsh: no automatic wizard; the rc file already sources the config and has
 # the instant-prompt lines, so the wizard does not offer to edit it.
 { printf 'POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true\n'
@@ -28,11 +35,11 @@ pause=${WIZARD_PAUSE:-1.2}
   printf '. %q\np10k_init\n' "$root/lib/p10k/main.bash"; } >"$W/bashrc"
 # the same under ble.sh (ble=1), set up as golden.sh does: no colouring or
 # suggestions of the typed line (zsh here has neither)
-ble=$HOME/.cache/bash4humans/deps/ble.sh/ble.sh
 { printf '. %q --attach=none --norc\n' "$ble"
   cat "$W/bashrc"
   echo 'bleopt highlight_syntax= highlight_filename= highlight_variable= complete_auto_complete='
   echo '[[ ${BLE_VERSION-} ]] && ble-attach'; } >"$W/bashrc.ble"
+}
 
 # NAME|OPTIONS (wizard-keys.sh)
 cases=(
@@ -140,10 +147,12 @@ cells() {  # screen.json -> one line per cell (rows naming a random backup file 
     sed 's/^\(\[[0-9]*,[0-9]*,"\)[0-9]"/\1#"/'   # the clock in the final prompt
 }
 
-pass=0 fail=0
-for c in "${cases[@]}"; do
+# one_case CASE: both wizards, the comparison -> $W/result (one line)
+one_case() {
+  local c=$1
   id=${c%%|*} opts=${c#*|}
-  [[ -n ${1-} && $id != *$1* ]] && continue
+  W=$T/wizard/c/$id cfg=$T/wizard/c/$id/cfg/p10k.cfg
+  rm -rf -- "$W"; setup_case
   # this harness's own options
   TRUECOLOR='' PRE_CFG='' raw='' expect_cfg=1 rest='' nokeys=''
   ROWS=50 COLS=100 TERMV=xterm-256color BLE='' COLORS8=''
@@ -194,8 +203,24 @@ for c in "${cases[@]}"; do
     "$tool" p10k-config "$W/out/$id.zsh.cfg" "$W/out/$id.conv.bash" >/dev/null 2>&1 || bad+=" cfg-bash(convert)"
     cmp -s <(sed 3d "$W/out/$id.conv.bash") <(sed 3d "$W/out/$id.bash.cfg") || bad+=" cfg-bash"
   fi
-  if [[ -z $bad ]]; then (( pass++ )); echo "SAME  $id  keys=$keys"
-  else (( fail++ )); echo "DIFF  $id  keys=$keys :$bad"
-  fi
+  if [[ -z $bad ]]; then echo "SAME  $id  keys=$keys"
+  else echo "DIFF  $id  keys=$keys :$bad"
+  fi >"$W/result"
+}
+
+ids=()
+for c in "${cases[@]}"; do
+  id=${c%%|*}
+  [[ -n ${1-} && $id != *$1* ]] && continue
+  ids+=("$id")
+  while (( $(jobs -rp | wc -l) >= jobs_max )); do wait -n; done
+  ( one_case "$c" ) &
+done
+wait
+pass=0 fail=0
+for id in "${ids[@]}"; do
+  r=$(cat "$T/wizard/c/$id/result" 2>/dev/null) || r="DIFF  $id  : no result"
+  echo "$r"
+  if [[ $r == SAME* ]]; then (( pass++ )); else (( fail++ )); fi
 done
 echo "same: $pass   different: $fail"

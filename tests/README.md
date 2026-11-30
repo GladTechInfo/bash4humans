@@ -14,7 +14,7 @@ compare bash4humans with the real thing in zsh, or type into a real terminal.
 | `features.sh [FILTER]` | the zsh4humans keys and commands (Alt+R, Alt+O, Alt+J, Alt+M, Ctrl+Space, Ctrl+Shift+arrows, Ctrl+Up/Down, `cd -`+TAB, the window title, `x`/`c`/`v`), under ble.sh and under readline | tui-capture, jq, `script`, fzf and ble.sh in `~/.cache/bash4humans/deps` (an installed bash4humans) |
 | `remote-install.sh HOST`, `remote-session.sh HOST` | install and use over SSH on a test machine (the source copied to `HOST:/tmp/bash4humans` first) | ssh |
 | `p10k/all.sh` | the prompt against real Powerlevel10k, 14 suites (about 45 minutes) | zsh, Powerlevel10k, tui-capture, jq, git, b4h-tool |
-| `p10k/wizard.sh` | `p10k configure` against p10k's own wizard, every screen and the written config (about an hour) | the same |
+| `p10k/wizard.sh` | `p10k configure` against p10k's own wizard, every screen and the written config (about 6 minutes: 10 cases at once, `WIZARD_JOBS=N` for another number) | the same |
 
 `cd tools/b4h-tool && cargo test` tests the Rust helper.
 
