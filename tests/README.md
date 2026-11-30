@@ -6,6 +6,7 @@ compare bash4humans with the real thing in zsh, or type into a real terminal.
 | Test | What it checks | Needs |
 |---|---|---|
 | `unit-deps.sh` | the checksum check of the downloaded b4h-tool (pinned, `SHA256SUMS`, mismatch) | bash, sha256sum |
+| `unit-install-shells.sh` | `install.sh`'s login shell (from passwd, not `$SHELL`) and its scan and edit of terminal settings that start another shell, in a fake home | bash, GNU sed |
 | `drive.sh RCFILE KEYS...` | helper: types KEYS into an interactive bash in a pseudo-terminal (used by CI) | `script` (util-linux) |
 | `features.sh [FILTER]` | the zsh4humans keys and commands (Alt+R, Alt+O, Alt+J, Alt+M, Ctrl+Space, Ctrl+Shift+arrows, Ctrl+Up/Down, `cd -`+TAB, the window title, `x`/`c`/`v`), under ble.sh and under readline | tui-capture, jq, `script`, fzf and ble.sh in `~/.cache/bash4humans/deps` (an installed bash4humans) |
 | `remote-install.sh HOST`, `remote-session.sh HOST` | install and use over SSH on a test machine (the source copied to `HOST:/tmp/bash4humans` first) | ssh |
@@ -47,5 +48,5 @@ Results and screens go to `$B4H_TEST_DIR` (default `/tmp/b4h-test`);
 
 `.github/workflows/ci.yml` runs everything that needs no zsh: `bash -n`,
 shellcheck (`.shellcheckrc`; `lib/p10k` at error level), `cargo test`, the
-static builds for amd64 and arm64, `unit-deps.sh`, an unattended install that
+static builds for amd64 and arm64, `unit-deps.sh`, `unit-install-shells.sh`, an unattended install that
 is then used as an interactive shell (`drive.sh`), and `features.sh` on it.

@@ -35,7 +35,7 @@ b4h; **n/a** = specific to zsh/macOS/iTerm2, nothing to port; **b4h+** = b4h has
 
 | z4h | b4h | Status |
 |---|---|---|
-| installer: keymap, tmux, rc backup, chsh; needs no git, zsh or sudo | `install.sh`: keymap, line editor, tmux, direnv, rc backup, chsh; needs git (or `B4H_SOURCE`) | partial (git) |
+| installer: keymap, tmux, rc backup, chsh; needs no git, zsh or sudo | `install.sh`: keymap, line editor, tmux, direnv, rc backup, chsh (login shell read from passwd), terminals that start another shell; needs git (or `B4H_SOURCE`) | partial (git) |
 | vi keymap: installer refuses (manual `bindkey -v`) | `B4H_KEYMAP=vi` supported | b4h+ |
 | auto-update ask / days; `z4h update` | `B4H_AUTO_UPDATE`, `B4H_AUTO_UPDATE_DAYS`; `b4h update` | same |
 | `z4h compile`, orphan .zwc check | — | n/a (zsh) |

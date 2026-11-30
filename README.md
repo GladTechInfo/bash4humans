@@ -23,7 +23,9 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/GladTechInfo/bash4humans
 
 As with zsh4humans, it asks a few one-key questions - key bindings (standard or
 vi), full or light line editor, tmux, direnv, what to do with your `~/.bashrc`,
-whether bash should become your login shell - then starts the new shell. If
+whether bash should become your login shell, and whether terminals set to start
+another shell (Konsole profiles, VS Code and its forks, kitty, foot, tmux's
+`default-shell`) should start bash instead - then starts the new shell. If
 you have a `~/.p10k.zsh`, that first start offers to **convert your
 Powerlevel10k prompt**; otherwise (or if you decline) the first prompt starts
 Powerlevel10k's configuration wizard, exactly as p10k does in zsh.
@@ -38,8 +40,11 @@ New installations open an inline fzf picker on Tab. Set `B4H_TAB=menu` in
 `~/.bashrc` before bash4humans loads to use the ble.sh menu with descriptions.
 
 For scripts and provisioning, `B4H_UNATTENDED=1` answers every question with
-the recommended choice (standard keys, ble.sh, no tmux, `~/.bashrc` replaced)
-and starts no shell at the end.
+the recommended choice (standard keys, ble.sh, no tmux, `~/.bashrc` replaced;
+login shell and terminal settings unchanged) and starts no shell at the end.
+
+The installer changes your own account only: root and other users keep their
+login shells. Run it as each user who should get bash4humans.
 
 Your old startup files are copied to `~/bash-backup/<date>/`, and the old
 `~/.bashrc` is listed, commented out, at the end of the new one.

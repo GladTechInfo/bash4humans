@@ -58,6 +58,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: the checksum checks of the downloads
         run: bash tests/unit-deps.sh | tee unit-deps.txt && ! grep -q FAIL unit-deps.txt
+      - name: the installer's login-shell check and terminal scan
+        run: bash tests/unit-install-shells.sh | tee unit-shells.txt && ! grep -q FAIL unit-shells.txt
       - name: install, unattended, from this checkout
         run: B4H_UNATTENDED=1 B4H_SOURCE="$PWD" bash install.sh
       - name: an interactive shell starts and works
