@@ -1,0 +1,14 @@
+#!/bin/bash
+# tests/stubs/git - the real git ($REAL_GIT), but only file:// and local
+# repositories can be reached (GIT_ALLOW_PROTOCOL): a clone or fetch from
+# GitHub fails as it would offline; with $FAKE_NET/OFFLINE, so do those from
+# local repositories. Commands that use the network are logged.
+for a; do
+  case $a in
+    clone|fetch|pull|submodule|ls-remote)
+      printf 'git %s\n' "$*" >>"${FAKE_LOG:-/dev/null}"
+      [[ -n ${FAKE_NET-} && -e $FAKE_NET/OFFLINE ]] && { echo 'fatal: unable to access (tests: offline)' >&2; exit 128; }
+      break ;;
+  esac
+done
+GIT_ALLOW_PROTOCOL=file exec "${REAL_GIT:?}" "$@"

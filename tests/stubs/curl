@@ -1,0 +1,18 @@
+#!/bin/bash
+# tests/stubs/curl - stands in for curl in the tests (tests/lib/fixture.bash):
+# `curl ... -o FILE [--] URL` copies $FAKE_NET/<last part of URL> to FILE.
+# Fails as a download would (status 22) when that file is missing or the
+# fake network is off ($FAKE_NET/OFFLINE exists). Each call is logged.
+out='' url=''
+while (( $# )); do
+  case $1 in
+    -o) out=$2; shift 2 ;;
+    --retry|--max-time|-w) shift 2 ;;
+    --) url=$2; shift 2 ;;
+    -*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+printf 'curl %s\n' "$url" >>"${FAKE_LOG:-/dev/null}"
+[[ -n ${FAKE_NET-} && ! -e $FAKE_NET/OFFLINE && -f $FAKE_NET/${url##*/} ]] || exit 22
+if [[ -n $out ]]; then cp -- "$FAKE_NET/${url##*/}" "$out"; else cat -- "$FAKE_NET/${url##*/}"; fi

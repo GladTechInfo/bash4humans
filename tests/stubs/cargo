@@ -1,0 +1,4 @@
+#!/bin/bash
+# tests/stubs/cargo - no compiler in the tests: every build fails (logged).
+printf 'cargo %s\n' "$*" >>"${FAKE_LOG:-/dev/null}"
+exit 101

@@ -7,8 +7,11 @@
 #           $B4H_HOME/deps/bash-completion/bash_completion
 #           $B4H_HOME/deps/bin/b4h-tool
 #  Each directory holds a .b4h-version stamp; a component is fetched again
-#  only when its stamp differs from versions.conf.
+#  only when its stamp differs from versions.conf (ble.sh's nightly fallback:
+#  see _b4h_dep_ble). B4H_OFFLINE=yes: a starting shell fetches nothing.
 # =============================================================================
+
+_b4h_offline() { [[ -n ${B4H_OFFLINE-} && $B4H_OFFLINE != no ]]; }
 
 _b4h_say()  { printf '\e[33mbash4humans\e[0m: %s\n' "$*" >&2; }
 
@@ -40,9 +43,26 @@ _b4h_stamp_is() {   # _b4h_stamp_is DIR WANT - builtins only, as it runs at ever
 _b4h_stamp_set()  { printf '%s\n' "$2" >"$1/.b4h-version"; }
 
 # ------------------------------------------------------------------ ble.sh ---
+# Built from the pinned commit (git, make, gawk); else the prebuilt nightly,
+# stamped "nightly PIN TIME": the pin it stands in for and when the pinned
+# build was last tried. A working nightly is kept: a starting shell tries the
+# pinned build again only when the pin has changed or B4H_BLE_RETRY_DAYS have
+# passed (and never downloads another nightly); `b4h update` tries the build
+# and then a fresh nightly. Whatever fails, a working ble.sh stays.
 _b4h_dep_ble() {
-  local dir=$B4H_HOME/deps/ble.sh want=$B4H_BLE_COMMIT
-  _b4h_stamp_is "$dir" "$want" && [[ -r $dir/ble.sh ]] && return 0
+  local dir=$B4H_HOME/deps/ble.sh want=$B4H_BLE_COMMIT v='' pin='' when=0 now fallback=0
+  { read -r v <"$dir/.b4h-version"; } 2>/dev/null
+  printf -v now '%(%s)T' -1
+  if [[ -r $dir/ble.sh ]]; then
+    [[ $v == "$want" ]] && return 0
+    if [[ $v == nightly* ]]; then
+      fallback=1
+      read -r _ pin when <<<"$v"
+      [[ $when =~ ^[0-9]+$ ]] || when=0
+      [[ -z ${_b4h_deps_retry-} && $pin == "$want" ]] &&
+        (( now - when < ${B4H_BLE_RETRY_DAYS:-7} * 86400 )) && return 0
+    fi
+  fi
   local tmp; tmp=$(mktemp -d) || return 1
   if command -v git >/dev/null && command -v make >/dev/null && command -v gawk >/dev/null; then
     _b4h_say "building ble.sh ${want:0:7}"
@@ -56,15 +76,24 @@ _b4h_dep_ble() {
     fi
     _b4h_say 'ble.sh build failed; trying the prebuilt nightly'
   fi
-  # Fallback: prebuilt nightly (needs only tar + xz).
+  # The fallback in place stays at a start (and is not downloaded again).
+  if (( fallback )) && [[ -z ${_b4h_deps_retry-} ]]; then
+    rm -rf -- "$tmp"; _b4h_stamp_set "$dir" "nightly $want $now"; return 0
+  fi
+  # The prebuilt nightly (needs only tar + xz).
   if _b4h_fetch "$B4H_BLE_NIGHTLY" "$tmp/ble.tar.xz" && tar -xJf "$tmp/ble.tar.xz" -C "$tmp"; then
     local src; src=$(echo "$tmp"/ble-*/)
     if [[ -r $src/ble.sh ]]; then
-      rm -rf -- "$dir" && mv -- "$src" "$dir" && _b4h_stamp_set "$dir" "nightly"
+      rm -rf -- "$dir" && mv -- "$src" "$dir" && _b4h_stamp_set "$dir" "nightly $want $now"
       rm -rf -- "$tmp"; return 0
     fi
   fi
-  rm -rf -- "$tmp"; _b4h_say 'ble.sh unavailable; using plain readline'; return 1
+  rm -rf -- "$tmp"
+  if (( fallback )); then
+    _b4h_say 'ble.sh: no newer build; keeping the nightly in place'
+    _b4h_stamp_set "$dir" "nightly $want $now"; return 0
+  fi
+  _b4h_say 'ble.sh unavailable; using plain readline'; return 1
 }
 
 # --------------------------------------------------------------------- fzf ---

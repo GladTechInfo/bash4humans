@@ -13,6 +13,8 @@
 : "${B4H_DIRENV:=no}"                 # yes: load .envrc files with direnv
 : "${B4H_GIT_BASE:=https://github.com}"  # where b4h install USER/REPO fetches from
 : "${B4H_PROMPT_AT_BOTTOM:=no}"        # yes: the prompt starts on the last row (at start, after Ctrl+L / Ctrl+Alt+L) | no
+: "${B4H_OFFLINE:=no}"                # yes: a starting shell downloads nothing (cached components, else plain bash); b4h update still does
+: "${B4H_BLE_RETRY_DAYS:=7}"          # ble.sh's nightly fallback: a start tries the pinned build again after this many days
 : "${B4H_FIX_LOCALE:=yes}"            # yes: no UTF-8 locale in effect -> LC_ALL=C.UTF-8 (or another UTF-8 one) | no
 
 # ------------------------------------------------------------ completion ---

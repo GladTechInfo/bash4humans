@@ -29,7 +29,9 @@ b4h() {
     uninstall)      _b4h_repo_uninstall "$@" ;;
     update)         _b4h_update ;;
     ssh)            _b4h_ssh "$@" ;;
-    private)        B4H_PRIVATE=1 HISTFILE=/dev/null bash -i ;;
+    private)        # (a subshell: HISTFILE may be read-only /dev/null here already)
+                    ( [[ $HISTFILE == /dev/null ]] || HISTFILE=/dev/null
+                      export HISTFILE B4H_PRIVATE=1; exec bash -i ) ;;
     clipboard)      _b4h_clipboard_info ;;
     version|--version) echo "bash4humans $B4H_VERSION" ;;
     *) echo "b4h: unknown command '$sub' (b4h help)" >&2; return 2 ;;
@@ -59,7 +61,16 @@ _b4h_doctor() {
     printf '  %s line editor   readline (B4H_LINE_EDITOR=%s)\n' "$no" "$B4H_LINE_EDITOR"
   fi
   v=; { read -r v <"$B4H_HOME/deps/ble.sh/.b4h-version"; } 2>/dev/null
-  [[ $v == nightly ]] && printf '  %s ble.sh is the unpinned nightly (git, make or gawk was missing)\n' "$no"
+  if [[ $v == nightly* ]]; then
+    local pin when
+    read -r _ pin when <<<"$v"
+    printf '  %s ble.sh       the unpinned nightly, standing in for the pinned %s: its build failed\n' "$no" "${B4H_BLE_COMMIT:0:7}"
+    printf '               or git, make or gawk is missing. Tried again by b4h update, a new pin,\n'
+    printf '               and at a start %s days after the last try' "$B4H_BLE_RETRY_DAYS"
+    [[ $when =~ ^[0-9]+$ ]] && printf ' (%(%F)T)' "$when"
+    printf '\n'
+  fi
+  _b4h_offline && printf '  %s offline      B4H_OFFLINE: starting shells download nothing (b4h update does)\n' "$ok"
   if [[ -n $_b4h_fzf ]]; then printf '  %s fzf          %s (%s)\n' "$ok" "$("$_b4h_fzf" --version | cut -d' ' -f1)" "$_b4h_fzf"
   else printf '  %s fzf          missing: Ctrl+R/Ctrl+T/Alt+C, Alt+Down and cdh need it\n' "$no"; fi
   if declare -F _comp_complete_load >/dev/null || declare -F _completion_loader >/dev/null; then
@@ -91,21 +102,39 @@ _b4h_doctor() {
   else printf '  %s clipboard    %s\n' "$ok" "$REPLY"; fi
 }
 
+# bash4humans itself is pulled only when it is a git checkout on a branch
+# that follows a remote one; a pinned checkout (a tag, a commit), a release
+# archive (no git) and a development copy are left as they are - this never
+# switches to another branch or tag. The components are tried again in every
+# case, as are those that failed before (offline, say).
 _b4h_update() {
-  if [[ -d $B4H_ROOT/.git && ! -L $B4H_HOME/b4h ]]; then
-    git -C "$B4H_ROOT" pull --ff-only -q || { echo 'b4h update: git pull failed' >&2; return 1; }
-  else
+  local rc=0 ref
+  if [[ -L $B4H_HOME/b4h ]]; then
     echo "b4h update: $B4H_ROOT is a development copy; not pulling"
+  elif [[ ! -e $B4H_ROOT/.git ]]; then
+    echo "b4h update: $B4H_ROOT is not a git checkout (a release archive?); bash4humans itself stays as it is"
+  elif ! command -v git >/dev/null; then
+    echo 'b4h update: git is missing; bash4humans itself stays as it is' >&2
+  elif ! git -C "$B4H_ROOT" symbolic-ref -q HEAD >/dev/null; then
+    ref=$(git -C "$B4H_ROOT" describe --tags --always 2>/dev/null)
+    echo "b4h update: bash4humans is pinned to ${ref:-a commit}; not pulling (git -C $B4H_ROOT checkout ... moves it)"
+  elif ! git -C "$B4H_ROOT" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1; then
+    echo "b4h update: the branch in $B4H_ROOT follows no remote branch; not pulling"
+  elif ! git -C "$B4H_ROOT" pull --ff-only -q; then
+    echo 'b4h update: git pull failed; bash4humans itself stays as it is' >&2
+    rc=1
   fi
   _b4h_deps_retry=1 _b4h_deps_ensure     # (components that failed are tried again)
   _b4h_repos_update                      # repositories from b4h install
   printf '%(%s)T\n' -1 >"$B4H_HOME/.last-update"
   echo 'b4h update: done - open a new shell (or: exec bash) to use it'
+  return "$rc"
 }
 
 # Offer an update every B4H_AUTO_UPDATE_DAYS when B4H_AUTO_UPDATE=ask.
 _b4h_auto_update_check() {
   [[ $B4H_AUTO_UPDATE == ask ]] || return 0
+  _b4h_offline && return 0
   local last=0 now answer
   printf -v now '%(%s)T' -1
   # No record yet (a fresh install): start counting from now instead of asking.
@@ -129,6 +158,12 @@ _b4h_auto_update_check() {
 #    description compiled there into ~/.cache/bash4humans-ssh.terminfo
 #    (TERMINFO for the session; nothing system-wide), or, without `tic`
 #    there, TERM=xterm-256color.
+# The upload is unpacked and checked beside the host's copy, which it
+# replaces only when complete: a broken transfer leaves the last good copy.
+# From `b4h private`, the session on HOST keeps no history either (its rc
+# file is lib/private-rc.bash, which fixes HISTFILE=/dev/null before your rc
+# file runs); a host without bash is refused rather than given a login shell
+# that may keep one.
 # With B4H_SSH_HOSTS set, a plain `ssh HOST` to a matching host does this.
 # Per host (as zsh4humans' :z4h:ssh:HOST styles):
 #  - B4H_SSH_TERM=('*.lab=xterm-256color' ...): the TERM used there;
@@ -200,10 +235,23 @@ _b4h_ssh() {
     0) ;;
     3)
       local arch; arch=$(uname -m)
-      local put="d=\$HOME/.cache/bash4humans-ssh; rm -rf \$d && mkdir -p \$d && tar -xzf - -C \$d &&
-        for f in \$d/files/* \$d/files/.[!.]*; do [ -e \"\$f\" ] && { [ -e \"\$HOME/\${f##*/}\" ] || cp -a \"\$f\" \"\$HOME/\"; }; done;
-        [ \"\$(uname -m)\" = $arch ] || rm -rf \$d/deps/fzf \$d/deps/bin; echo $sha > \$d/.sha"
-      command ssh "${ctl[@]}" "$@" "sh -c '$put'" <"$bundle" || { echo 'b4h ssh: upload failed' >&2; return 1; }
+      # Staged in $d.new.PID: the whole stream, its SHA-256 (sha256sum, or
+      # BSD's sha256), unpacked, the parts the session needs present; only
+      # then is it swapped for $d and the stamp .sha written. Any failure
+      # removes the stage and leaves $d (and its stamp) as they were.
+      local put="d=\$HOME/.cache/bash4humans-ssh; n=\$d.new.\$\$; rm -rf \$n \$n.tgz;
+        if command -v sha256sum >/dev/null 2>&1; then b4hsum() { sha256sum; }; elif command -v sha256 >/dev/null 2>&1; then b4hsum() { sha256 -q; }; else b4hsum() { echo $sha; }; fi;
+        if mkdir -p \$n && cat >\$n.tgz && [ \"\$(b4hsum <\$n.tgz | cut -d' ' -f1)\" = $sha ] &&
+           tar -xzf \$n.tgz -C \$n && [ -r \$n/b4h/b4h.bash ] && [ -r \$n/b4h/lib/private-rc.bash ] && [ -r \$n/bashrc ] && [ -d \$n/deps ]; then
+          [ \"\$(uname -m)\" = $arch ] || rm -rf \$n/deps/fzf \$n/deps/bin;
+          echo $sha >\$n/.sha; rm -rf \$d.old;
+          if [ -e \$d ] && ! mv \$d \$d.old; then rm -rf \$n \$n.tgz; exit 1; fi;
+          if ! mv \$n \$d; then [ -e \$d.old ] && mv \$d.old \$d; rm -rf \$n \$n.tgz; exit 1; fi;
+          rm -rf \$d.old \$n.tgz;
+          for f in \$d/files/* \$d/files/.[!.]*; do [ -e \"\$f\" ] && { [ -e \"\$HOME/\${f##*/}\" ] || cp -a \"\$f\" \"\$HOME/\"; }; done; exit 0;
+        fi; rm -rf \$n \$n.tgz; exit 1"
+      command ssh "${ctl[@]}" "$@" "sh -c '${put//\'/\'\\\'\'}'" <"$bundle" ||
+        { echo "b4h ssh: the upload to $host failed or arrived incomplete; its previous copy (if any) is unchanged" >&2; return 1; }
       ;;
     *) return 1 ;;
   esac
@@ -225,11 +273,18 @@ _b4h_ssh() {
   for p in "${B4H_SSH_PRELUDE[@]}"; do prelude+="$p; "; done
   prelude=${prelude//\'/\'\\\'\'}
 
-  local launch="${prelude}if command -v bash >/dev/null; then ${envs}B4H_HOME=\$HOME/.cache/bash4humans-ssh HISTFILE=\$HOME/.cache/bash4humans-ssh.history exec bash --rcfile \$HOME/.cache/bash4humans-ssh/bashrc -i; else exec \$SHELL -l; fi"
+  local launch
+  if [[ -n ${B4H_PRIVATE-} ]]; then
+    # from b4h private: no history read, written or shared on HOST either
+    launch="${prelude}if command -v bash >/dev/null; then ${envs}B4H_PRIVATE=1 B4H_HOME=\$HOME/.cache/bash4humans-ssh HISTFILE=/dev/null exec bash --rcfile \$HOME/.cache/bash4humans-ssh/b4h/lib/private-rc.bash -i; else echo \"b4h ssh: no bash on this host; a private session (no history) cannot be promised there, so none is started\" >&2; exit 1; fi"
+  else
+    launch="${prelude}if command -v bash >/dev/null; then ${envs}B4H_HOME=\$HOME/.cache/bash4humans-ssh HISTFILE=\$HOME/.cache/bash4humans-ssh.history exec bash --rcfile \$HOME/.cache/bash4humans-ssh/bashrc -i; else exec \$SHELL -l; fi"
+  fi
   command ssh -t "${ctl[@]}" "$@" "sh -c '$launch'"; rc=$?
 
-  # This session's history lines, appended to B4H_SSH_RETRIEVE_HISTORY.
-  if [[ -n $B4H_SSH_RETRIEVE_HISTORY ]]; then
+  # This session's history lines, appended to B4H_SSH_RETRIEVE_HISTORY
+  # (none from a private session).
+  if [[ -n $B4H_SSH_RETRIEVE_HISTORY && -z ${B4H_PRIVATE-} ]]; then
     local into=${B4H_SSH_RETRIEVE_HISTORY/#\~/$HOME}
     command ssh "${ctl[@]}" "$@" "sh -c 'tail -n +$((nhist + 1)) \$HOME/.cache/bash4humans-ssh.history 2>/dev/null'" >>"$into" ||
       echo 'b4h ssh: could not bring the history back' >&2

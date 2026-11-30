@@ -1,0 +1,45 @@
+#!/bin/bash
+# tests/stubs/ssh - a fake host on this machine, for `b4h ssh`: options and
+# the host name are dropped; the remote command (the words after the host,
+# joined by spaces, as ssh does) runs with sh in $FAKE_REMOTE_HOME as HOME,
+# standard input passed on. Logged as "ssh COMMAND".
+#   $FAKE_REMOTE_HOME/../corrupt holding "truncate" or "other" spoils the
+#   next upload (the command that unpacks a tar stream) and is then removed:
+#   truncate: only its first 2000 bytes arrive; other: a different archive.
+#   $FAKE_REMOTE_HOME/../nobash: the session command finds no bash there.
+# As with a real login, nothing of this side's environment arrives except
+# TERM and LANG (ssh's usual SendEnv) - so B4H_PRIVATE or HISTFILE set here
+# cannot leak into the host and hide a bug. (PATH, and the variables of the
+# fake network, stand for the host's own.)
+while (( $# )); do
+  case $1 in
+    -[BbcDEeFIiJLlmOopQRSWw]) shift 2 ;;
+    -*) shift ;;
+    *) shift; break ;;   # the host
+  esac
+done
+cmd=$*
+printf 'ssh %s\n' "$cmd" >>"${FAKE_LOG:-/dev/null}"
+remote=${FAKE_REMOTE_HOME:?}
+ctl=$remote/../corrupt
+cd "$remote" || exit 255
+host_env=(env -i HOME="$remote" PATH="$PATH" TERM="${TERM-}" LANG="${LANG-}"
+          REAL_GIT="${REAL_GIT-}" FAKE_NET="${FAKE_NET-}" FAKE_LOG="${FAKE_LOG-}" FAKE_REMOTE_HOME="$remote")
+if [[ $cmd == *'tar -xzf'* && -f $ctl ]]; then
+  mode=$(<"$ctl"); rm -f -- "$ctl"
+  case $mode in
+    truncate) head -c 2000 | "${host_env[@]}" /bin/sh -c "$cmd" ;;
+    other)    cat >/dev/null
+              tmp=$(mktemp -d); mkdir -p "$tmp/x/b4h"; : >"$tmp/x/b4h/b4h.bash"
+              tar -C "$tmp/x" -czf - . | "${host_env[@]}" /bin/sh -c "$cmd"; st=$?
+              rm -rf -- "$tmp"; exit "$st" ;;
+  esac
+  exit
+fi
+if [[ $cmd == *'exec bash --rcfile'* && -e $remote/../nobash ]]; then
+  # a PATH with sh and nothing else
+  mkdir -p "$remote/../nobash-bin" && ln -sf /bin/sh "$remote/../nobash-bin/sh"
+  "${host_env[@]}" PATH="$remote/../nobash-bin" /bin/sh -c "$cmd"
+  exit
+fi
+exec "${host_env[@]}" /bin/sh -c "$cmd"

@@ -20,6 +20,8 @@ _p9k_init_vcs() {
   local dir=${_POWERLEVEL9K_GITSTATUS_DIR:-${B4H_HOME:-$HOME/.cache/bash4humans}/deps/gitstatus}
   [[ -r $dir/gitstatus.plugin.sh ]] || return 0
   [[ -n ${GITSTATUS_CACHE_DIR-} ]] || export GITSTATUS_CACHE_DIR=$dir/bin
+  # B4H_OFFLINE: gitstatus must not download its daemon either
+  [[ -n ${B4H_OFFLINE-} && $B4H_OFFLINE != no ]] && export GITSTATUS_AUTO_INSTALL=0
   . "$dir/gitstatus.plugin.sh" || return 0
   local -a opt=(-s "$_POWERLEVEL9K_VCS_STAGED_MAX_NUM" -u "$_POWERLEVEL9K_VCS_UNSTAGED_MAX_NUM"
                 -d "$_POWERLEVEL9K_VCS_UNTRACKED_MAX_NUM" -c "$_POWERLEVEL9K_VCS_CONFLICTED_MAX_NUM"

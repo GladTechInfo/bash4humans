@@ -16,7 +16,7 @@ _b4h_loaded=1
 
 B4H_ROOT=${BASH_SOURCE[0]%/*}
 [[ $B4H_ROOT == /* ]] || B4H_ROOT=$PWD/$B4H_ROOT
-B4H_VERSION=0.3.10
+B4H_VERSION=0.3.11
 
 # B4H_PROFILE=1 bash : print how long each start-up step takes.
 _b4h_t=${EPOCHREALTIME//[.,]/}
@@ -30,7 +30,11 @@ _b4h_mark() {
 . "$B4H_ROOT/lib/settings.bash"
 . "$B4H_ROOT/lib/locale.bash"      # UTF-8 when the locale is not (before tmux and ble.sh)
 . "$B4H_ROOT/lib/deps.bash"
-_b4h_deps_at_start=1 _b4h_deps_ensure    # (downloads, but no cargo build at start)
+if _b4h_offline; then                     # B4H_OFFLINE: what is cached, nothing fetched
+  . "$B4H_ROOT/versions.conf"
+else
+  _b4h_deps_at_start=1 _b4h_deps_ensure  # (downloads, but no cargo build at start)
+fi
 _b4h_mark deps
 
 # ------------------------------------------------------------------- tmux ---

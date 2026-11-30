@@ -137,7 +137,8 @@ _b4h_draft_history_entry() {
         # Prevent history -p from removing recent entries from this copy.
         # The placeholder is beyond the original end used by the loop.
         set +o history
-        HISTFILE= HISTSIZE=-1 HISTCONTROL= HISTIGNORE=
+        HISTSIZE=-1 HISTCONTROL= HISTIGNORE=
+        [[ $HISTFILE == /dev/null ]] || HISTFILE=   # (read-only /dev/null in private mode)
         builtin history -s -- ':' || exit 1
         local n end=$(( _b4h_draft_end - ${#_b4h_drafts[@]} ))
         for (( n = block_start; n < block_start + 64 && n < end; n++ )); do

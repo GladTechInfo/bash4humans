@@ -40,15 +40,73 @@ New installations open an inline fzf picker on Tab. Set `B4H_TAB=menu` in
 `~/.bashrc` before bash4humans loads to use the ble.sh menu with descriptions.
 
 For scripts and provisioning, `B4H_UNATTENDED=1` answers every question with
-the recommended choice (standard keys, ble.sh, no tmux, `~/.bashrc` replaced;
-login shell and terminal settings unchanged) and starts no shell at the end.
+the recommended choice (standard keys, ble.sh, no tmux, an existing `~/.bashrc`
+kept with bash4humans added at its end; login shell and terminal settings
+unchanged) and starts no shell at the end. Replacing an existing `~/.bashrc`
+is never the default: answer (2) to that question, or set
+`B4H_BASHRC=replace` together with `B4H_UNATTENDED=1`.
 
 The installer changes your own account only: root and other users keep their
 login shells. Run it as each user who should get bash4humans.
 
-Your old startup files are copied to `~/bash-backup/<date>/`, and the old
-`~/.bashrc` is listed, commented out, at the end of the new one.
-**Uninstall:** copy the files back and `rm -rf ~/.cache/bash4humans ~/.config/bash4humans`.
+### What the installer changes
+
+bash4humans' lines in your startup files sit in a **marked block**:
+
+```bash
+# >>> bash4humans >>> ...
+...
+# <<< bash4humans <<<
+```
+
+The installer adds one at the end of `~/.bashrc` (or writes `~/.bashrc` from
+[`bashrc.template`](bashrc.template) when there is none), and, if no login
+file (`~/.bash_profile`, `~/.bash_login`, `~/.profile`: bash reads the first
+that exists) reads `~/.bashrc`, one there that does - or creates
+`~/.bash_profile` when none exists. Running it again adds nothing: it finds
+its block, a loader written by bash4humans 0.3.10 or earlier (whose loader it
+replaces by the current one, word for word, nothing else), or a line of your
+own that sources `b4h.bash`. A comment that only mentions bash4humans or
+`bashrc` counts for neither.
+
+Every run that changes something leaves `~/bash-backup/<date>/`: copies of
+the startup files that existed, and **`undo.sh`**, which records which of
+them were absent, which were changed and how, the login shell before, and the
+terminal settings it pointed at bash.
+
+### Uninstall
+
+```bash
+less ~/bash-backup/<date>/undo.sh     # what it will do
+bash ~/bash-backup/<date>/undo.sh     # (several runs, several directories: newest first)
+```
+
+`undo.sh` undoes exactly what that run recorded: a file the installer created
+is renamed to `FILE.b4h-removed-<time>` (kept, with whatever you added since);
+its marked blocks are cut out of files that existed (every other line stays;
+a copy of the file as it was goes into the backup directory); a `~/.bashrc` it
+replaced is renamed the same way and the original put back; terminal settings
+are put back the same way; `chsh -s` restores the login shell. New login and
+non-login shells then start plain bash. By hand, the same is: in each file that existed, delete the lines from
+`# >>> bash4humans >>>` to `# <<< bash4humans <<<`
+(`sed -i '/^# >>> bash4humans >>>/,/^# <<< bash4humans <<</d' FILE`), and rename
+the files the record lists as absent. Then, if you like, delete bash4humans
+itself: `rm -rf ~/.cache/bash4humans ~/.config/bash4humans`. (Deleting only
+`~/.cache/bash4humans` does not uninstall: the loader would download it again
+at the next start, unless `B4H_DISABLE` or `B4H_OFFLINE` is set.)
+
+### Turning it off, offline use
+
+- `B4H_DISABLE=1 bash` starts plain bash: checked before anything is loaded or
+  downloaded.
+- `B4H_OFFLINE=yes` (in `~/.bashrc`, or exported) makes a starting shell
+  download nothing: the components already in `~/.cache/bash4humans` are used,
+  missing ones are left out (no ble.sh: plain readline editing; no copy of
+  bash4humans at all: plain bash). `b4h update` still downloads when you run
+  it. Installing with `B4H_OFFLINE=yes` (and `B4H_SOURCE=DIR`) downloads
+  nothing and writes a `~/.bashrc` that stays offline.
+- Non-interactive shells (scripts, `bash -c`, scp, rsync, cron) never load or
+  download anything, whatever is set.
 
 ## What you get
 
@@ -68,7 +126,7 @@ Your old startup files are copied to `~/bash-backup/<date>/`, and the old
 | **zsh extras** | `zmv` bulk rename, `alias_suffix txt=nano` (zsh's `alias -s`), `abbr --position anywhere` (zsh's `alias -g`) |
 | **fish extras** | `abbr`, `funced`/`funcsave`, `add_path`, `histdel`, `b4h private`, Alt+S, Alt+H |
 | **Plugins** | `extract`, `colored-man-pages`, `zoxide`, `ssh-agent`, `git-aliases`, `cht`, and your own |
-| **SSH** | `b4h ssh HOST` brings all of this to HOST for that session, without touching HOST's files; with `B4H_SSH_HOSTS` a plain `ssh HOST` does it. Per host: TERM, files brought back, commands run first, or a `b4h_ssh_configure HOST` function that sets them. The session's history stays in bash4humans' own file there (`B4H_SSH_RETRIEVE_HISTORY` brings it back), and a terminal HOST does not know gets its terminfo sent along |
+| **SSH** | `b4h ssh HOST` brings all of this to HOST for that session, without touching HOST's files; with `B4H_SSH_HOSTS` a plain `ssh HOST` does it. Per host: TERM, files brought back, commands run first, or a `b4h_ssh_configure HOST` function that sets them. The session's history stays in bash4humans' own file there (`B4H_SSH_RETRIEVE_HISTORY` brings it back); started from `b4h private`, the session there keeps no history at all (and is refused on a host without bash). A terminal HOST does not know gets its terminfo sent along. The copy is unpacked and checked beside the host's previous one and replaces it only when complete |
 
 Typing: an unknown command stays red until it is complete, strings and
 variables have their own colours, an existing path is underlined, TAB
@@ -235,6 +293,8 @@ default is in [`lib/settings.bash`](lib/settings.bash).
 | `B4H_SSH_TERM` | `()` | TERM per host: `('*.lab=xterm-256color')` - the first matching pattern wins |
 | `B4H_SSH_RETRIEVE_FILES` | `()` | files brought back from the host after a session, to the same path here (`'~/.notes'`; overwritten here) |
 | `B4H_SSH_PRELUDE` | `()` | commands run on the host before bash4humans starts (`'export EDITOR=vim'`) |
+| `B4H_OFFLINE` | `no` | `yes`: a starting shell downloads nothing (see [Turning it off, offline use](#turning-it-off-offline-use)) |
+| `B4H_BLE_RETRY_DAYS` | `7` | with ble.sh's nightly standing in for the pinned build: a start tries that build again after this many days |
 | `B4H_GIT_BASE` | `https://github.com` | where `b4h install USER/REPO` fetches from (another git host, or a mirror) |
 | `B4H_AUTO_UPDATE` | `ask` (template) | offer an update every `B4H_AUTO_UPDATE_DAYS` (28) |
 | `B4H_START_TMUX` / `B4H_DIRENV` | `no` | |
@@ -269,6 +329,15 @@ against SHA-256 sums:
 
 A component that cannot be had (offline, no cargo) is not tried again at each
 start; `b4h update` tries again, and `b4h doctor` shows what is missing.
+When ble.sh's pinned build is not possible, the prebuilt **nightly** stands in:
+`b4h doctor` says so, and it is kept - not downloaded again at each start.
+The pinned build is tried again by `b4h update`, when the pin changes, and at
+a start `B4H_BLE_RETRY_DAYS` (7) after the last try; whatever fails, a
+working ble.sh stays. `b4h update` brings bash4humans itself up to date only
+when it is a git checkout on a branch that follows a remote one: a checkout
+pinned to a tag or commit, or a release archive without git, is left as it is
+(it never switches branches or tags), and the components are updated either
+way.
 
 ## Layout
 

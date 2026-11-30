@@ -47,6 +47,7 @@ _b4h_repo_install() {
     [[ $spec == *@* ]] && ref=${spec#*@}
     _b4h_repo_name_ok "$name" || { echo "b4h install: '$spec' is not USER/REPO[@REF]" >&2; rc=1; continue; }
     [[ -d $_b4h_repos_dir/$name/.git ]] && continue          # installed: nothing to do
+    _b4h_offline && { rc=1; continue; }                      # B4H_OFFLINE: no download
     # A download that failed is not tried at every start; b4h update tries again.
     failed=$_b4h_repos_dir/.failed-${name/\//--}
     [[ -e $failed ]] && { rc=1; continue; }

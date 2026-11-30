@@ -30,15 +30,18 @@ shopt -s autocd dotglob extglob globstar interactive_comments histverify \
 stty -ixon 2>/dev/null
 
 # --------------------------------------------------------------- history ---
-HISTFILE=${HISTFILE:-$HOME/.bash_history}
+[[ -n ${HISTFILE-} ]] || HISTFILE=$HOME/.bash_history   # (no assignment when set: it may be read-only, below)
 HISTSIZE=-1                     # unlimited
 HISTFILESIZE=-1
 HISTCONTROL=ignoreboth          # skip repeats and lines starting with a space
 HISTTIMEFORMAT='%F %T  '        # when each command ran (`history` shows it)
 
-# Private mode (`b4h private`): nothing is written to the history file.
+# Private mode (`b4h private`, and `b4h ssh` from it): no history file is
+# read, written or shared. Read-only, so nothing later in ~/.bashrc points
+# HISTFILE at a real file again (bash reads it only after the rc files).
 if [[ -n ${B4H_PRIVATE-} ]]; then
-  HISTFILE=/dev/null             # read nothing, keep nothing (ble.sh would fall back to ~/.bash_history if unset)
+  [[ $HISTFILE == /dev/null ]] || HISTFILE=/dev/null   # read nothing, keep nothing (ble.sh would fall back to ~/.bash_history if unset)
+  readonly HISTFILE
   B4H_HISTORY_SHARE=no
 fi
 
