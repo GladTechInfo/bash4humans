@@ -56,6 +56,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: normal and instant prompt time locale
+        run: bash tests/p10k/unit-time-locale.sh
+      - name: pyenv and goenv version files with LF and CRLF
+        run: bash tests/p10k/unit-version-files.sh
       - name: the checksum checks of the downloads
         run: bash tests/unit-deps.sh | tee unit-deps.txt && ! grep -q FAIL unit-deps.txt
       - name: the installer's login-shell check and terminal scan
@@ -68,6 +72,8 @@ jobs:
         run: bash tests/ssh-session.sh
       - name: install, unattended, from this checkout
         run: B4H_UNATTENDED=1 B4H_SOURCE="$PWD" bash install.sh
+      - name: history previews and refusal under Readline and pinned ble.sh
+        run: bash tests/histdel.sh
       - name: an interactive shell starts and works
         # tests/drive.sh types into `bash --rcfile ~/.bashrc -i` in a
         # pseudo-terminal; the answer 42 must come back

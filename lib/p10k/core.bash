@@ -13,11 +13,8 @@
 # array counts as set - templates use NAME=() to switch things off.
 _p9k_isset() { declare -p "$1" &>/dev/null; }
 
-# zsh's %D{FMT} (ztrftime) -> _p9k__ret. Day/month names and AM/PM are
-# zsh's own English ones whatever the locale, i.e. the C locale's; zsh adds
-#   %f day of month, %K hour 0-23, %L hour 1-12 (all without padding),
-#   %N nanoseconds, %. or %1. .. %9. fraction of a second with N digits;
-# and %P is empty (zsh does not pass it on). The rest is C strftime.
+# Translate zsh's prompt time escapes, then format in the shell's time locale.
+# %f, %K and %L omit padding. %N, %. and %1. .. %9. use fractional seconds.
 _p9k_strftime() {
   local f=$1 out='' c now=${EPOCHREALTIME/,/.}
   local sec=${now%.*} us=${now#*.}000
@@ -38,7 +35,7 @@ _p9k_strftime() {
     esac
     f=${f:2}
   done
-  LC_ALL=C printf -v _p9k__ret "%($out)T" "$sec"
+  printf -v _p9k__ret "%($out)T" "$sec"
 }
 
 # p10k: _p9k_declare. Copies POWERLEVEL9K_X into _POWERLEVEL9K_X with a type,

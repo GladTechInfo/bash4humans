@@ -215,7 +215,7 @@ zmv -W '*.log' 'old-*.log'             wildcards captured automatically
 alias_suffix txt=nano pdf=xdg-open     typing notes.txt runs nano notes.txt
 funced NAME / funcsave NAME            edit a function / keep it for every shell
 add_path [-a] [-P] DIR                 add to PATH once (-a append, -P for every shell)
-histdel TEXT                           delete history entries containing TEXT
+histdel TEXT                           preview saved entries containing TEXT (shared-file deletion refused)
 cdh                                    pick a directory you have been to (fzf; also Alt+R)
 dirh / prevd / nextd                   this shell's back / forward history
 ... | x    ... | c    v                cut / copy (and pass on) / paste

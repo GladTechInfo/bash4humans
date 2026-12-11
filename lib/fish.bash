@@ -4,7 +4,7 @@
 #    abbr          abbreviations that expand as you type (fish syntax)
 #    funced NAME   edit a function in $EDITOR; funcsave NAME keeps it for good
 #    add_path DIR  add to PATH once, optionally for good (fish_add_path)
-#    histdel TEXT  delete history entries containing TEXT
+#    histdel TEXT  preview saved history entries containing TEXT
 #    Alt+S         put sudo in front of the line (or the last command), or take it off
 #    Alt+H         manual page for the command being typed
 # =============================================================================
@@ -165,40 +165,60 @@ fi
 complete -d add_path
 
 # ---------------------------------------------------------------- histdel ---
-# histdel TEXT: list history entries containing TEXT, ask, then delete them
-# from the history file and reload this shell's history from it. (Other
-# open shells still hold their copy in memory until they are restarted.)
+# Read saved entries only. Other Bash processes can append without taking a
+# lock, including via a descriptor opened before a replacement was renamed.
 histdel() {
-  local text=${1:?usage: histdel TEXT} answer count
   local file=${HISTFILE-}
+  if [[ $# != 1 || -z $1 ]]; then
+    echo 'usage: histdel TEXT' >&2
+    return 2
+  fi
   if [[ -z $file || $file == /dev/null ]]; then
     echo 'histdel: no history file in this shell (private mode?)' >&2
     return 1
   fi
-  history -a                                   # pending entries into the file first
-  count=$(grep -c -F -- "$text" "$file")
-  # grep -c prints 0 and fails when nothing matches; the histdel line itself counts once
-  if (( count <= 1 )) && grep -qF -- "histdel $text" "$file"; then count=0; fi
-  (( count )) || { echo "histdel: nothing contains '$text'"; return 1; }
-  grep -F -- "$text" "$file" | grep -v -F -- "histdel " | sed 's/^/  /'
-  read -r -p 'Delete these entries? [y/N] ' answer
-  [[ $answer == [yY]* ]] || return 1
+  if [[ ! -f $file || ! -r $file ]]; then
+    echo 'histdel: cannot read history file' >&2
+    return 1
+  fi
 
-  # An entry is an optional "#<time>" line plus the command's line(s);
-  # drop the entries containing TEXT, and this histdel command too.
-  local tmp; tmp=$(mktemp "$file.XXXXXX") || return 1
-  # With timestamps, an entry runs from its "#<time>" line to the next one
-  # (multi-line commands stay whole); without them, each line is an entry.
-  awk -v text="$text" '
-    function flush() { if (buf != "" && index(buf, text) == 0) printf "%s", buf; buf = ""; stamped = 0 }
-    /^#[0-9]+$/ { flush(); buf = $0 "\n"; stamped = 1; next }
-    { if (!stamped) flush(); buf = buf $0 "\n" }
-    END { flush() }
-  ' "$file" >"$tmp" && cat -- "$tmp" >"$file"     # cat keeps the file's owner and mode
-  rm -f -- "$tmp"
-  history -c
-  history -r
-  echo 'histdel: done'
+  # ENVIRON preserves backslashes in the needle. Timestamps delimit native
+  # multiline entries. Before the first timestamp Bash reads one line per entry.
+  B4H_HISTDEL_TEXT=$1 B4H_HISTDEL_BLE=${BLE_VERSION-} LC_ALL=C awk '
+    function preview(   body, result, ch, i) {
+      if (!have) return
+      # Pinned ble.sh quotes multiline entries using ANSI-C quoting.
+      # Decode only its four escapes, without executing history contents.
+      if (ENVIRON["B4H_HISTDEL_BLE"] && substr(entry, 1, 10) == "eval -- $" quote && substr(entry, length(entry)) == quote) {
+        body = substr(entry, 11, length(entry) - 11)
+        for (i = 1; i <= length(body); i++) {
+          ch = substr(body, i, 1)
+          if (ch == quote) break
+          if (ch == "\\") {
+            ch = substr(body, ++i, 1)
+            if (ch == "n") ch = "\n"
+            else if (ch == "t") ch = "\t"
+            else if (ch != "\\" && ch != quote) break
+          }
+          result = result ch
+        }
+        if (i > length(body) && index(result, "\n")) entry = result
+      }
+      if (index(entry, ENVIRON["B4H_HISTDEL_TEXT"])) {
+        # Indent continuation lines to keep each occurrence distinguishable.
+        gsub(/\n/, "\n    ", entry)
+        printf "  [%d] %s\n", ++matches, entry
+      }
+    }
+    BEGIN { quote = sprintf("%c", 39) }
+    /^#[0-9]+$/ { preview(); stamped = 1; have = 0; next }
+    { if (!stamped) { preview(); have = 0 }
+      entry = have ? entry "\n" $0 : $0
+      have = 1 }
+    END { preview(); if (!matches) print "histdel: no matching saved entries" }
+  ' <"$file" || return 1
+  echo 'histdel: deletion refused: another shell can write to this history file' >&2
+  return 1
 }
 
 # ------------------------------------------------------ line-editing keys ---

@@ -29,6 +29,7 @@ _p9k_instant_prompt_show() {
   local ch='$'; (( EUID )) || ch='#'
   local env="${RANGER_LEVEL-}:${NNNLVL-}:${LF_LEVEL-}:${XPLR_PID-}:${YAZI_LEVEL-}:${MC_TMPDIR-}"
   env+=":${IN_NIX_SHELL-}:${DIRENV_DIR-}:${VIMRUNTIME-}:${CHEZMOI-}:${HISTORY_START_WITH_GLOBAL-}:${P9K_TOOLBOX_NAME-}"
+  env+=":${LC_ALL:-${LC_TIME:-${LANG:-C}}}"
   local key="$PWD:$ssh:$ch:$env" content=''
   IFS= read -r -d '' content <"$f"
   local tail=${content##*$'\x1e'"$key"$'\x1f'}
@@ -44,11 +45,11 @@ _p9k_instant_prompt_show() {
   # the clock: the current time in place of the kept one (same width only)
   local t
   if [[ -n ${v[11]} ]]; then
-    LC_ALL=C printf -v t "%(${v[11]})T" -1
+    printf -v t "%(${v[11]})T" -1
     (( ${#t} == ${#v[10]} )) && p1=${p1/"${v[10]}"/"$t"} last=${last/"${v[10]}"/"$t"} rp=${rp/"${v[10]}"/"$t"}
   fi
   if [[ -n ${v[13]} ]]; then
-    LC_ALL=C printf -v t "%(${v[13]})T" -1
+    printf -v t "%(${v[13]})T" -1
     (( ${#t} == ${#v[12]} )) && p1=${p1/"${v[12]}"/"$t"} last=${last/"${v[12]}"/"$t"} rp=${rp/"${v[12]}"/"$t"}
   fi
   # p10k: the blank line and the ruler only on an old terminal (P9K_TTY:

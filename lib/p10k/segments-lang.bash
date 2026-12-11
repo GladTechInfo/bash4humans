@@ -85,7 +85,7 @@ _p9k_read_pyenv_like_version_file() {
   local content='' line w out='' rest
   { IFS= read -r -N 1024 content <"$1"; } 2>/dev/null
   while IFS= read -r line; do
-    read -r w rest <<<"$line"
+    read -r w rest <<<"${line%$'\r'}"
     [[ -z $w || $w == '#'* ]] && continue
     w=${w#"$2"}
     [[ -n $w ]] && out+=${out:+:}$w

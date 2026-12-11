@@ -74,6 +74,7 @@ _p9k_ip_dir() { _p9k__ret=${_p9k_instant_dir:-${XDG_CACHE_HOME:-$HOME/.cache}/p1
 _p9k_ip_env() {
   _p9k__ret="${RANGER_LEVEL-}:${NNNLVL-}:${LF_LEVEL-}:${XPLR_PID-}:${YAZI_LEVEL-}:${MC_TMPDIR-}"
   _p9k__ret+=":${IN_NIX_SHELL-}:${DIRENV_DIR-}:${VIMRUNTIME-}:${CHEZMOI-}:${HISTORY_START_WITH_GLOBAL-}:${P9K_TOOLBOX_NAME-}"
+  _p9k__ret+=":${LC_ALL:-${LC_TIME:-${LANG:-C}}}"
 }
 
 # p10k: _p9k_delete_instant_prompt (INSTANT_PROMPT=off)
