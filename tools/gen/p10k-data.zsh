@@ -39,6 +39,33 @@ eval "$(sed -n '/^typeset -grA __p9k_colors=(/,/^)/p' $p10k/internal/p10k.zsh)"
   print -r -- '  declare -gA icons=()'
   print -r -- '  case "$1/$2" in'
   local mode legacy v
+  # Additional OS logos supported by bash4humans in Nerd Fonts v3.
+  local -A os_logos=(
+    LINUX_CACHYOS_ICON $'\uf385'
+    LINUX_PROXMOX_ICON $'\ue937'
+    LINUX_LEAP_ICON $'\uf37e'
+    LINUX_TUMBLEWEED_ICON $'\uf37d'
+    LINUX_ARCHCRAFT_ICON $'\uf345'
+    LINUX_ARCOLINUX_ICON $'\uf346'
+    LINUX_DEEPIN_ICON $'\uf321'
+    LINUX_GARUDA_ICON $'\uf337'
+    LINUX_HYPERBOLA_ICON $'\uf33a'
+    LINUX_NEON_ICON $'\uf331'
+    LINUX_LOCOS_ICON $'\uf349'
+    LINUX_MX_ICON $'\uf33f'
+    LINUX_NOBARA_ICON $'\uf380'
+    OPENBSD_ICON $'\uf328'
+    LINUX_OPENWRT_ICON $'\uf382'
+    LINUX_PARROT_ICON $'\uf329'
+    LINUX_POP_OS_ICON $'\uf32a'
+    LINUX_POSTMARKETOS_ICON $'\uf374'
+    LINUX_PUPPY_ICON $'\uf341'
+    LINUX_SOLUS_ICON $'\uf32d'
+    LINUX_TAILS_ICON $'\uf343'
+    LINUX_TRISQUEL_ICON $'\uf344'
+    LINUX_VANILLA_ICON $'\uf366'
+    LINUX_ZORIN_ICON $'\uf32f'
+  )
   for mode in flat awesome-patched awesome-fontconfig awesome-mapped-fontconfig nerdfont-v3 \
               nerdfont-complete nerdfont-fontconfig ascii powerline compatible; do
     for legacy in false true; do
@@ -46,6 +73,20 @@ eval "$(sed -n '/^typeset -grA __p9k_colors=(/,/^)/p' $p10k/internal/p10k.zsh)"
       POWERLEVEL9K_MODE=$mode POWERLEVEL9K_LEGACY_ICON_SPACING=$legacy POWERLEVEL9K_ICON_PADDING=moderate
       icons=()
       _p9k_init_icons >/dev/null 2>&1   # awesome-mapped warns without its font mappings
+      for k in ${(k)os_logos}; do
+        if [[ $mode == nerdfont-v3 ]]; then
+          icons[$k]=$os_logos[$k]
+        elif (( ! ${+icons[$k]} )); then
+          case $k in
+            OPENBSD_ICON) icons[$k]=$icons[FREEBSD_ICON] ;;
+            LINUX_ARCHCRAFT_ICON) icons[$k]=$icons[LINUX_ARCH_ICON] ;;
+            LINUX_PROXMOX_ICON|LINUX_LOCOS_ICON|LINUX_MX_ICON) icons[$k]=$icons[LINUX_DEBIAN_ICON] ;;
+            LINUX_LEAP_ICON|LINUX_TUMBLEWEED_ICON) icons[$k]=$icons[LINUX_OPENSUSE_ICON] ;;
+            LINUX_VANILLA_ICON) icons[$k]=$icons[LINUX_UBUNTU_ICON] ;;
+            *) icons[$k]=$icons[LINUX_ICON] ;;
+          esac
+        fi
+      done
       print -r -- "    $mode/$legacy) icons=("
       for k in ${(ko)icons}; do
         v=${(g::)icons[$k]}

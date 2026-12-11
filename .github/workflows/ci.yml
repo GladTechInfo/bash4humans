@@ -56,6 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: distribution icons for the prompt and wizard
+        run: bash tests/p10k/unit-os-icons.sh
       - name: normal and instant prompt time locale
         run: bash tests/p10k/unit-time-locale.sh
       - name: pyenv and goenv version files with LF and CRLF

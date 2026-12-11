@@ -1216,76 +1216,13 @@ _p9k_wizard() {
     return 0
   }
 
-  os_icon_name() {
-    local uname; uname=$(uname)
-    if [[ $uname == Linux && "$(uname -o 2>/dev/null)" == Android ]]; then
-      echo ANDROID_ICON
-      return
-    fi
-    case $uname in
-      SunOS)                     echo SUNOS_ICON ;;
-      Darwin)                    echo APPLE_ICON ;;
-      CYGWIN_NT-*|MSYS_NT-*|MINGW64_NT-*|MINGW32_NT-*) echo WINDOWS_ICON ;;
-      FreeBSD|OpenBSD|DragonFly) echo FREEBSD_ICON ;;
-      Linux)
-        local os_release_id='' line
-        if [[ -r /etc/os-release ]]; then
-          local -a ids=()
-          while IFS= read -r line || [[ -n $line ]]; do
-            [[ $line == ID=* ]] && ids+=("$line")
-          done </etc/os-release
-          if (( ${#ids[@]} == 1 )); then
-            _p9k_unquote "${ids[0]#ID=}"; os_release_id=$_p9k__ret
-          fi
-        elif [[ -e /etc/artix-release ]]; then
-          os_release_id=artix
-        fi
-        case $os_release_id in
-          *arch*)                  echo LINUX_ARCH_ICON ;;
-          *raspbian*)              echo LINUX_RASPBIAN_ICON ;;
-          *debian*)
-            if [[ -f /etc/apt/sources.list.d/raspi.list ]]; then
-              echo LINUX_RASPBIAN_ICON
-            else
-              echo LINUX_DEBIAN_ICON
-            fi ;;
-          *ubuntu*)                echo LINUX_UBUNTU_ICON ;;
-          *elementary*)            echo LINUX_ELEMENTARY_ICON ;;
-          *fedora*)                echo LINUX_FEDORA_ICON ;;
-          *coreos*)                echo LINUX_COREOS_ICON ;;
-          *kali*)                  echo LINUX_KALI_ICON ;;
-          *gentoo*)                echo LINUX_GENTOO_ICON ;;
-          *mageia*)                echo LINUX_MAGEIA_ICON ;;
-          *centos*)                echo LINUX_CENTOS_ICON ;;
-          *opensuse*|*tumbleweed*) echo LINUX_OPENSUSE_ICON ;;
-          *sabayon*)               echo LINUX_SABAYON_ICON ;;
-          *slackware*)             echo LINUX_SLACKWARE_ICON ;;
-          *linuxmint*)             echo LINUX_MINT_ICON ;;
-          *alpine*)                echo LINUX_ALPINE_ICON ;;
-          *aosc*)                  echo LINUX_AOSC_ICON ;;
-          *nixos*)                 echo LINUX_NIXOS_ICON ;;
-          *devuan*)                echo LINUX_DEVUAN_ICON ;;
-          *manjaro*)               echo LINUX_MANJARO_ICON ;;
-          *void*)                  echo LINUX_VOID_ICON ;;
-          *artix*)                 echo LINUX_ARTIX_ICON ;;
-          *rhel*)                  echo LINUX_RHEL_ICON ;;
-          amzn)                    echo LINUX_AMZN_ICON ;;
-          endeavouros)             echo LINUX_ENDEAVOUROS_ICON ;;
-          rocky)                   echo LINUX_ROCKY_ICON ;;
-          almalinux)               echo LINUX_ALMALINUX_ICON ;;
-          guix)                    echo LINUX_GUIX_ICON ;;
-          neon)                    echo LINUX_NEON_ICON ;;
-          *)                       echo LINUX_ICON ;;
-        esac ;;
-    esac
-  }
-
   ask_extra_icons() {
     if [[ $style == pure || $POWERLEVEL9K_MODE == @(powerline|compatible|ascii) ]]; then
       return 0
     fi
     local os_icon dir_icon vcs_icon branch_icon duration_icon time_icon
-    unescape "${icons[$(os_icon_name)]-}"; os_icon=$REPLY
+    _p9k_detect_os_icon
+    unescape "${icons[$_p9k__ret]-}"; os_icon=$REPLY
     unescape "${icons[HOME_SUB_ICON]-}"; dir_icon=$REPLY
     unescape "${icons[VCS_GIT_GITHUB_ICON]-}"; vcs_icon=$REPLY
     unescape "${icons[VCS_BRANCH_ICON]-}"; branch_icon=$REPLY

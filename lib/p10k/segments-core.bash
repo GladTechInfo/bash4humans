@@ -220,59 +220,110 @@ prompt_os_icon() {
   _p9k_prompt_segment "${FUNCNAME[0]}" black white '' 0 '' "$_p9k_os_icon"
 }
 
-# p10k: the OS detection in _p9k_init_cacheable (same table as the wizard's os_icon_name)
-_p9k_init_os() {
-  local name uname=$(uname 2>/dev/null)
-  if [[ $uname == Linux && "$(uname -o 2>/dev/null)" == Android ]]; then
-    _p9k_os=Android name=ANDROID_ICON
-  else
-    case $uname in
-      SunOS)  _p9k_os=Solaris name=SUNOS_ICON ;;
-      Darwin) _p9k_os=OSX name=APPLE_ICON ;;
-      CYGWIN_NT-*|MSYS_NT-*|MINGW64_NT-*|MINGW32_NT-*) _p9k_os=Windows name=WINDOWS_ICON ;;
-      FreeBSD|OpenBSD|DragonFly) _p9k_os=BSD name=FREEBSD_ICON ;;
-      Linux)
-        _p9k_os=Linux
-        local id=''
-        if [[ -r /etc/os-release ]]; then
-          id=$(sed -n 's/^ID=//p' /etc/os-release | head -1); id=${id//\"/}; id=${id//\'/}
-        elif [[ -e /etc/artix-release ]]; then id=artix
-        fi
-        case $id in
-          *arch*) name=LINUX_ARCH_ICON ;;
-          *raspbian*) name=LINUX_RASPBIAN_ICON ;;
-          *debian*) [[ -f /etc/apt/sources.list.d/raspi.list ]] && name=LINUX_RASPBIAN_ICON || name=LINUX_DEBIAN_ICON ;;
-          *ubuntu*) name=LINUX_UBUNTU_ICON ;;
-          *elementary*) name=LINUX_ELEMENTARY_ICON ;;
-          *fedora*) name=LINUX_FEDORA_ICON ;;
-          *coreos*) name=LINUX_COREOS_ICON ;;
-          *kali*) name=LINUX_KALI_ICON ;;
-          *gentoo*) name=LINUX_GENTOO_ICON ;;
-          *mageia*) name=LINUX_MAGEIA_ICON ;;
-          *centos*) name=LINUX_CENTOS_ICON ;;
-          *opensuse*|*tumbleweed*) name=LINUX_OPENSUSE_ICON ;;
-          *sabayon*) name=LINUX_SABAYON_ICON ;;
-          *slackware*) name=LINUX_SLACKWARE_ICON ;;
-          *linuxmint*) name=LINUX_MINT_ICON ;;
-          *alpine*) name=LINUX_ALPINE_ICON ;;
-          *aosc*) name=LINUX_AOSC_ICON ;;
-          *nixos*) name=LINUX_NIXOS_ICON ;;
-          *devuan*) name=LINUX_DEVUAN_ICON ;;
-          *manjaro*) name=LINUX_MANJARO_ICON ;;
-          *void*) name=LINUX_VOID_ICON ;;
-          *artix*) name=LINUX_ARTIX_ICON ;;
-          *rhel*) name=LINUX_RHEL_ICON ;;
-          amzn) name=LINUX_AMZN_ICON ;;
-          endeavouros) name=LINUX_ENDEAVOUROS_ICON ;;
-          rocky) name=LINUX_ROCKY_ICON ;;
-          almalinux) name=LINUX_ALMALINUX_ICON ;;
-          guix) name=LINUX_GUIX_ICON ;;
-          neon) name=LINUX_NEON_ICON ;;
-          *) name=LINUX_ICON ;;
-        esac ;;
-      *) _p9k_os=Linux name=LINUX_ICON ;;
-    esac
+# Shared by the live prompt and the configuration wizard. The optional root
+# lets the detector be exercised against release files from other systems.
+_p9k_detect_os_icon() {
+  local root=${1-} kernel=${2-} id='' os_name='' line release
+  [[ -n $kernel ]] || kernel=$(uname -s 2>/dev/null)
+  if [[ $kernel == Linux && $(uname -o 2>/dev/null) == Android ]]; then
+    _p9k_os=Android _p9k__ret=ANDROID_ICON
+    return
   fi
+  local name
+  case $kernel in
+    SunOS) _p9k_os=Solaris name=SUNOS_ICON ;;
+    Darwin) _p9k_os=OSX name=APPLE_ICON ;;
+    CYGWIN_NT-*|MSYS_NT-*|MINGW64_NT-*|MINGW32_NT-*) _p9k_os=Windows name=WINDOWS_ICON ;;
+    OpenBSD) _p9k_os=BSD name=OPENBSD_ICON ;;
+    FreeBSD|DragonFly) _p9k_os=BSD name=FREEBSD_ICON ;;
+    Linux)
+      _p9k_os=Linux
+      release=$root/etc/os-release
+      [[ -r $release ]] || release=$root/usr/lib/os-release
+      if [[ -r $release ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+          case $line in
+            ID=*) _p9k_unquote "${line#ID=}"; id=$_p9k__ret ;;
+            NAME=*) _p9k_unquote "${line#NAME=}"; os_name=$_p9k__ret ;;
+          esac
+        done < "$release"
+      elif [[ -e $root/etc/artix-release ]]; then
+        id=artix
+      fi
+      case $id in
+        cachyos) name=LINUX_CACHYOS_ICON ;;
+        opensuse-leap) name=LINUX_LEAP_ICON ;;
+        opensuse-tumbleweed) name=LINUX_TUMBLEWEED_ICON ;;
+        archcraft) name=LINUX_ARCHCRAFT_ICON ;;
+        arcolinux) name=LINUX_ARCOLINUX_ICON ;;
+        deepin|Deepin) name=LINUX_DEEPIN_ICON ;;
+        garuda) name=LINUX_GARUDA_ICON ;;
+        hyperbola) name=LINUX_HYPERBOLA_ICON ;;
+        nobara) name=LINUX_NOBARA_ICON ;;
+        openwrt) name=LINUX_OPENWRT_ICON ;;
+        parrot) name=LINUX_PARROT_ICON ;;
+        pop) name=LINUX_POP_OS_ICON ;;
+        postmarketos) name=LINUX_POSTMARKETOS_ICON ;;
+        puppy_*) name=LINUX_PUPPY_ICON ;;
+        solus) name=LINUX_SOLUS_ICON ;;
+        tails) name=LINUX_TAILS_ICON ;;
+        trisquel) name=LINUX_TRISQUEL_ICON ;;
+        zorin) name=LINUX_ZORIN_ICON ;;
+        debian)
+          if [[ -x $root/usr/bin/pveversion || -x $root/usr/sbin/proxmox-backup-manager ]]; then
+            name=LINUX_PROXMOX_ICON
+          elif [[ $os_name == Loc-OS* ]]; then name=LINUX_LOCOS_ICON
+          elif [[ $os_name == 'Parrot Security' ]]; then name=LINUX_PARROT_ICON
+          elif [[ $os_name == Puppy ]]; then name=LINUX_PUPPY_ICON
+          elif [[ -r $root/etc/lsb-release ]] && grep -qxE "DISTRIB_ID=(MX|'MX'|\"MX\")" "$root/etc/lsb-release"; then
+            name=LINUX_MX_ICON
+          elif [[ -f $root/etc/apt/sources.list.d/raspi.list ]]; then name=LINUX_RASPBIAN_ICON
+          else name=LINUX_DEBIAN_ICON
+          fi ;;
+        ubuntu)
+          case $os_name in
+            'Vanilla OS'|VanillaOS) name=LINUX_VANILLA_ICON ;;
+            *) name=LINUX_UBUNTU_ICON ;;
+          esac ;;
+        *arch*) name=LINUX_ARCH_ICON ;;
+        *raspbian*) name=LINUX_RASPBIAN_ICON ;;
+        *debian*) [[ -f $root/etc/apt/sources.list.d/raspi.list ]] && name=LINUX_RASPBIAN_ICON || name=LINUX_DEBIAN_ICON ;;
+        *ubuntu*) name=LINUX_UBUNTU_ICON ;;
+        *elementary*) name=LINUX_ELEMENTARY_ICON ;;
+        *fedora*) name=LINUX_FEDORA_ICON ;;
+        *coreos*) name=LINUX_COREOS_ICON ;;
+        *kali*) name=LINUX_KALI_ICON ;;
+        *gentoo*) name=LINUX_GENTOO_ICON ;;
+        *mageia*) name=LINUX_MAGEIA_ICON ;;
+        *centos*) name=LINUX_CENTOS_ICON ;;
+        *opensuse*|*tumbleweed*) name=LINUX_OPENSUSE_ICON ;;
+        *sabayon*) name=LINUX_SABAYON_ICON ;;
+        *slackware*) name=LINUX_SLACKWARE_ICON ;;
+        *linuxmint*) name=LINUX_MINT_ICON ;;
+        *alpine*) name=LINUX_ALPINE_ICON ;;
+        *aosc*) name=LINUX_AOSC_ICON ;;
+        *nixos*) name=LINUX_NIXOS_ICON ;;
+        *devuan*) name=LINUX_DEVUAN_ICON ;;
+        *manjaro*) name=LINUX_MANJARO_ICON ;;
+        *void*) name=LINUX_VOID_ICON ;;
+        *artix*) name=LINUX_ARTIX_ICON ;;
+        *rhel*) name=LINUX_RHEL_ICON ;;
+        amzn) name=LINUX_AMZN_ICON ;;
+        endeavouros) name=LINUX_ENDEAVOUROS_ICON ;;
+        rocky) name=LINUX_ROCKY_ICON ;;
+        almalinux) name=LINUX_ALMALINUX_ICON ;;
+        guix) name=LINUX_GUIX_ICON ;;
+        neon) name=LINUX_NEON_ICON ;;
+        *) name=LINUX_ICON ;;
+      esac ;;
+    *) _p9k_os=Linux name=LINUX_ICON ;;
+  esac
+  _p9k__ret=$name
+}
+
+_p9k_init_os() {
+  _p9k_detect_os_icon
+  local name=$_p9k__ret
   _p9k_get_icon prompt_os_icon "$name"
   _p9k_os_icon=$_p9k__ret
 }
