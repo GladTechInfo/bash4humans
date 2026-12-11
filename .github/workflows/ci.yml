@@ -68,6 +68,8 @@ jobs:
         run: bash tests/install-hooks.sh
       - name: component recovery through start-up and b4h update (network stubbed)
         run: bash tests/deps-recovery.sh
+      - name: release updates in disposable homes
+        run: bash tests/release-update.sh
       - name: b4h ssh uploads and private sessions, against a fake host
         run: bash tests/ssh-session.sh
       - name: install, unattended, from this checkout

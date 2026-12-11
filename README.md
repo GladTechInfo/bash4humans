@@ -333,11 +333,16 @@ When ble.sh's pinned build is not possible, the prebuilt **nightly** stands in:
 `b4h doctor` says so, and it is kept - not downloaded again at each start.
 The pinned build is tried again by `b4h update`, when the pin changes, and at
 a start `B4H_BLE_RETRY_DAYS` (7) after the last try; whatever fails, a
-working ble.sh stays. `b4h update` brings bash4humans itself up to date only
-when it is a git checkout on a branch that follows a remote one: a checkout
-pinned to a tag or commit, or a release archive without git, is left as it is
-(it never switches branches or tags), and the components are updated either
-way.
+working ble.sh stays.
+Both the installer and `b4h update` select the latest published GitHub release.
+Running the installer again on a configured account skips the setup questions
+and updates the core files. Open a new Bash shell to load the installed version.
+An explicit `b4h update` also retries components and updates installed plug-ins.
+
+Clean release archives and standard upstream Git checkouts (tracking main or
+at a release tag) can upgrade. Git checkouts move to the release tag. Archive
+upgrades print the location of the previous files. Local edits, development
+symlinks, custom branches and forks are preserved.
 
 ## Layout
 

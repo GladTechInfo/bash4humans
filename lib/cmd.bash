@@ -102,33 +102,23 @@ _b4h_doctor() {
   else printf '  %s clipboard    %s\n' "$ok" "$REPLY"; fi
 }
 
-# bash4humans itself is pulled only when it is a git checkout on a branch
-# that follows a remote one; a pinned checkout (a tag, a commit), a release
-# archive (no git) and a development copy are left as they are - this never
-# switches to another branch or tag. The components are tried again in every
-# case, as are those that failed before (offline, say).
+# Use the standalone installer's release selection for both entry points.
 _b4h_update() {
-  local rc=0 ref
-  if [[ -L $B4H_HOME/b4h ]]; then
-    echo "b4h update: $B4H_ROOT is a development copy; not pulling"
-  elif [[ ! -e $B4H_ROOT/.git ]]; then
-    echo "b4h update: $B4H_ROOT is not a git checkout (a release archive?); bash4humans itself stays as it is"
-  elif ! command -v git >/dev/null; then
-    echo 'b4h update: git is missing; bash4humans itself stays as it is' >&2
-  elif ! git -C "$B4H_ROOT" symbolic-ref -q HEAD >/dev/null; then
-    ref=$(git -C "$B4H_ROOT" describe --tags --always 2>/dev/null)
-    echo "b4h update: bash4humans is pinned to ${ref:-a commit}; not pulling (git -C $B4H_ROOT checkout ... moves it)"
-  elif ! git -C "$B4H_ROOT" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1; then
-    echo "b4h update: the branch in $B4H_ROOT follows no remote branch; not pulling"
-  elif ! git -C "$B4H_ROOT" pull --ff-only -q; then
-    echo 'b4h update: git pull failed; bash4humans itself stays as it is' >&2
-    rc=1
+  local installer=${BASH_SOURCE[0]%/*}/../install.sh
+  if [[ ! $B4H_ROOT -ef $B4H_HOME/b4h ]]; then
+    echo "b4h update: keeping development tree $B4H_ROOT"
+  else
+    # A shell can outlive an upgrade to a release with an older installer.
+    grep -Fq '== --update-core' "$installer" || {
+      echo 'b4h update: installer changed; open a new shell' >&2
+      return 1
+    }
+    B4H_HOME=$B4H_HOME bash "$installer" --update-core || return 1
   fi
   _b4h_deps_retry=1 _b4h_deps_ensure     # (components that failed are tried again)
   _b4h_repos_update                      # repositories from b4h install
   printf '%(%s)T\n' -1 >"$B4H_HOME/.last-update"
   echo 'b4h update: done - open a new shell (or: exec bash) to use it'
-  return "$rc"
 }
 
 # Offer an update every B4H_AUTO_UPDATE_DAYS when B4H_AUTO_UPDATE=ask.

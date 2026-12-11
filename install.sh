@@ -59,38 +59,6 @@ ask() {   # ask "1 2 q" -> $choice
   done
 }
 
-# ------------------------------------------------------------------ checks ---
-(( BASH_VERSINFO[0] >= 5 )) || die "needs bash 5 or later (this is $BASH_VERSION)"
-[[ -n ${B4H_UNATTENDED-} || -r /dev/tty ]] || die 'needs a terminal for its questions (or B4H_UNATTENDED=1)'
-for tool in tar mktemp sha256sum; do command -v $tool >/dev/null || die "needs $tool"; done
-command -v curl >/dev/null || command -v wget >/dev/null || die 'needs curl or wget'
-[[ -n ${B4H_SOURCE-} ]] || command -v git >/dev/null || die 'needs git'
-
-printf '\n'; bold 'bash4humans'; printf ' - a friendlier bash: suggestions, highlighting, fuzzy search,\nPowerlevel10k (ported to bash). Only interactive shells change; scripts see plain bash.\n\n'
-
-# --------------------------------------------------------------- questions ---
-printf 'What \e[1mkeybindings\e[0m do you prefer?\n\n'
-printf '  (1)  Standard. I delete characters with \e[33mBackspace\e[0m.\n'
-printf '  (2)  Like in \e[32mvi\e[0m. I delete characters with \e[33mX\e[0m in command mode.\n'
-printf '  (q)  Quit and do nothing.\n\n'
-ask '1 2'; keymap=emacs; [[ $choice == 2 ]] && keymap=vi
-
-printf '\nHow much should the \e[1mline editor\e[0m do?\n\n'
-printf '  (1)  Everything: grey suggestions, syntax highlighting, menus (ble.sh). \e[1mRecommended\e[0m.\n'
-printf '  (2)  Plain bash editing; starts faster (about 0.06 s instead of 0.3 s).\n'
-printf '  (q)  Quit and do nothing.\n\n'
-ask '1 2'; editor=ble; [[ $choice == 2 ]] && editor=readline
-
-printf '\nDo you want \e[32mbash\e[0m to always run in \e[32mtmux\e[0m?\n\n'
-printf '  (y)  Yes.\n  (n)  No.\n  (q)  Quit and do nothing.\n\n'
-ask 'y n Y N'; tmux=no; [[ $choice == [yY] ]] && tmux=yes
-
-direnv=no
-if command -v direnv >/dev/null; then
-  printf '\nDo you use \e[32mdirenv\e[0m?\n\n  (y)  Yes.\n  (n)  No.\n  (q)  Quit and do nothing.\n\n'
-  ask 'y n Y N'; [[ $choice == [yY] ]] && direnv=yes
-fi
-
 # >>> rc-hooks (tests/install-hooks.sh loads this block on its own)
 # bash4humans' lines in a startup file sit between two marker lines, so they
 # can be found again (a rerun adds nothing twice) and cut out (undo.sh).
@@ -139,6 +107,145 @@ rewrite() {   # rewrite FILE < NEW-CONTENT
   rm -f -- "$tmp"; return "$st"
 }
 # <<< rc-hooks
+
+# Kept in the standalone installer so an older installation can be upgraded
+# by the curl one-liner. lib/cmd.bash invokes this same path with --update-core.
+release_get() {
+  if command -v curl >/dev/null; then curl -fsSL -o "$2" -- "$1"
+  else wget -q -O "$2" -- "$1"
+  fi
+}
+release_version() { sed -n 's/^B4H_VERSION=//p' "$1/b4h.bash"; }
+
+release_tree() {  # TAG DESTINATION
+  mkdir "$2" &&
+    release_get "https://github.com/GladTechInfo/bash4humans/archive/refs/tags/$1.tar.gz" "$work/archive" &&
+    tar -xzf "$work/archive" --strip-components=1 -C "$2" &&
+    [[ v$(release_version "$2") == "$1" && -r $2/lib/cmd.bash && -r $2/versions.conf ]]
+}
+
+release_update() (
+  local root=$B4H_HOME/b4h official=https://github.com/GladTechInfo/bash4humans
+  local origin branch head upstream dirty version='' tag work lock=$B4H_HOME/.release-update
+  local numeric='^v[0-9]+\.[0-9]+\.[0-9]+$'
+  if [[ -L $root ]]; then say "keeping development symlink $root"; return 0; fi
+  mkdir -p -- "$B4H_HOME" && mkdir -- "$lock" || die "cannot acquire update lock $lock"
+  trap 'rmdir -- "$lock"' EXIT
+  work=$(mktemp -d "$B4H_HOME/.release.XXXXXXXX") || exit 1
+  cleanup_release() {
+    if [[ -d $work/previous && ! -e $root ]]; then
+      mv -- "$work/previous" "$root" || say "restore $work/previous to $root"
+    fi
+    if [[ ! -e $work/previous ]]; then rm -rf -- "$work"; fi
+    rmdir -- "$lock"
+  }
+  trap cleanup_release EXIT
+  trap 'exit 1' HUP INT TERM
+
+  if [[ -e $root ]]; then
+    [[ -f $root/b4h.bash ]] || die "incomplete installation at $root"
+    version=v$(release_version "$root")
+    [[ $version =~ $numeric ]] || die "unrecognised installed version $version"
+  fi
+  if [[ -e $root/.git ]]; then
+    origin=$(git -C "$root" config --get remote.origin.url) || die 'cannot identify the Git origin'
+    case ${origin%.git} in
+      "$official"|git@github.com:GladTechInfo/bash4humans|ssh://git@github.com/GladTechInfo/bash4humans) ;;
+      *) say "keeping custom checkout from $origin"; return 0 ;;
+    esac
+    head=$(git -C "$root" rev-parse HEAD) || exit 1
+    branch=$(git -C "$root" symbolic-ref -q --short HEAD) || branch=''
+    if [[ -n $branch ]]; then
+      upstream=$(git -C "$root" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) || upstream=''
+      if [[ $branch != main || $upstream != origin/main ]] ||
+         ! git -C "$root" merge-base --is-ancestor "$head" '@{upstream}'; then
+        say "keeping custom branch or local commits ($branch)"; return 0
+      fi
+    elif ! git -C "$root" tag --points-at HEAD | grep -Fx "$version" >/dev/null; then
+      say "keeping checkout pinned to commit $head"; return 0
+    fi
+    dirty=$(git -C "$root" status --porcelain --untracked-files=all) || exit 1
+    [[ -z $dirty ]] || die "local changes in $root; keeping this checkout"
+  fi
+
+  release_get "https://api.github.com/repos/GladTechInfo/bash4humans/releases/latest" "$work/latest" ||
+    die 'could not look up the latest GitHub release'
+  tag=$(sed -n 's/^[[:space:]]*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$work/latest")
+  [[ $tag =~ $numeric ]] || die 'invalid release tag from GitHub'
+  if [[ $version == "$tag" ]]; then say "$tag is already up to date"; return 0; fi
+  if [[ -n $version && $(printf '%s\n' "$tag" "$version" | sort -V | tail -1) != "$tag" ]]; then
+    say "installed $version is newer than $tag"; return 0
+  fi
+
+  if [[ -e $root/.git ]]; then
+    git -C "$root" fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag" &&
+      [[ v$(git -C "$root" show "$tag:b4h.bash" | sed -n 's/^B4H_VERSION=//p') == "$tag" ]] &&
+      git -C "$root" checkout -q --no-overwrite-ignore --detach "refs/tags/$tag" || die "could not switch to $tag"
+    say "updated $version to $tag (previous Git commit $head)"
+  else
+    release_tree "$tag" "$work/new" || die "could not prepare $tag"
+    if [[ -n $version ]]; then
+      release_tree "$version" "$work/original" || die "could not verify existing $version"
+      diff -qr "$root" "$work/original" >/dev/null || die "installed files differ from $version; keeping $root"
+      mv -- "$root" "$work/previous" || exit 1
+    fi
+    if ! mv -- "$work/new" "$root"; then
+      [[ ! -e $work/previous ]] || mv -- "$work/previous" "$root" || say "restore $work/previous to $root"
+      exit 1
+    fi
+    if [[ -e $work/previous ]]; then
+      mv -- "$work/previous" "$work.previous" || die "previous installation retained in $work/previous"
+      say "updated $version to $tag (previous files in $work.previous)"
+    else say "installed $tag"
+    fi
+  fi
+)
+
+if [[ ${1-} == --update-core ]]; then
+  release_update
+  exit $?
+fi
+if [[ -r $B4H_HOME/b4h/b4h.bash ]] && { has_block "$HOME/.bashrc" || legacy_hook "$HOME/.bashrc"; }; then
+  if [[ -n ${B4H_SOURCE-} || ${B4H_OFFLINE:-no} != no ]]; then
+    say 'existing installation; keeping the requested local or offline copy'
+  else
+    release_update || exit 1
+  fi
+  exit 0
+fi
+
+# ------------------------------------------------------------------ checks ---
+(( BASH_VERSINFO[0] >= 5 )) || die "needs bash 5 or later (this is $BASH_VERSION)"
+[[ -n ${B4H_UNATTENDED-} || -r /dev/tty ]] || die 'needs a terminal for its questions (or B4H_UNATTENDED=1)'
+for tool in tar mktemp sha256sum; do command -v $tool >/dev/null || die "needs $tool"; done
+command -v curl >/dev/null || command -v wget >/dev/null || die 'needs curl or wget'
+[[ -z ${B4H_REPO-} || -n ${B4H_SOURCE-} ]] || command -v git >/dev/null || die 'needs git for B4H_REPO'
+
+printf '\n'; bold 'bash4humans'; printf ' - a friendlier bash: suggestions, highlighting, fuzzy search,\nPowerlevel10k (ported to bash). Only interactive shells change; scripts see plain bash.\n\n'
+
+# --------------------------------------------------------------- questions ---
+printf 'What \e[1mkeybindings\e[0m do you prefer?\n\n'
+printf '  (1)  Standard. I delete characters with \e[33mBackspace\e[0m.\n'
+printf '  (2)  Like in \e[32mvi\e[0m. I delete characters with \e[33mX\e[0m in command mode.\n'
+printf '  (q)  Quit and do nothing.\n\n'
+ask '1 2'; keymap=emacs; [[ $choice == 2 ]] && keymap=vi
+
+printf '\nHow much should the \e[1mline editor\e[0m do?\n\n'
+printf '  (1)  Everything: grey suggestions, syntax highlighting, menus (ble.sh). \e[1mRecommended\e[0m.\n'
+printf '  (2)  Plain bash editing; starts faster (about 0.06 s instead of 0.3 s).\n'
+printf '  (q)  Quit and do nothing.\n\n'
+ask '1 2'; editor=ble; [[ $choice == 2 ]] && editor=readline
+
+printf '\nDo you want \e[32mbash\e[0m to always run in \e[32mtmux\e[0m?\n\n'
+printf '  (y)  Yes.\n  (n)  No.\n  (q)  Quit and do nothing.\n\n'
+ask 'y n Y N'; tmux=no; [[ $choice == [yY] ]] && tmux=yes
+
+direnv=no
+if command -v direnv >/dev/null; then
+  printf '\nDo you use \e[32mdirenv\e[0m?\n\n  (y)  Yes.\n  (n)  No.\n  (q)  Quit and do nothing.\n\n'
+  ask 'y n Y N'; [[ $choice == [yY] ]] && direnv=yes
+fi
+
 
 rcs=() absent=()
 for f in .bashrc .bash_profile .bash_login .profile; do
@@ -317,18 +424,10 @@ elif [[ -L $B4H_HOME/b4h ]]; then
 elif [[ $offline == yes ]]; then
   [[ -r $B4H_HOME/b4h/b4h.bash ]] || die 'B4H_OFFLINE: no copy of bash4humans here (use B4H_SOURCE=DIR)'
   say 'B4H_OFFLINE: using the present copy'
-elif [[ -d $B4H_HOME/b4h/.git ]]; then
-  if git -C "$B4H_HOME/b4h" symbolic-ref -q HEAD >/dev/null; then
-    say 'updating bash4humans'
-    git -C "$B4H_HOME/b4h" pull -q --ff-only || say 'update failed; keeping the present copy'
-  else
-    say "bash4humans is pinned to $(git -C "$B4H_HOME/b4h" describe --tags --always 2>/dev/null); not updating it"
-  fi
-elif [[ -r $B4H_HOME/b4h/b4h.bash ]]; then
-  say 'keeping the present copy of bash4humans (not a git checkout)'
-else
-  say 'downloading bash4humans'
+elif [[ -n ${B4H_REPO-} && ! -e $B4H_HOME/b4h ]]; then
   git clone -q --depth 1 "$REPO" "$B4H_HOME/b4h" || die 'git clone failed'
+else
+  release_update || exit 1
 fi
 
 # The record of this run, written as it goes: ~/bash-backup/<date>/undo.sh

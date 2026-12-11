@@ -6,13 +6,15 @@
 # after the cooldown, gives way to a pinned build, and survives a failed
 # replacement; an offline first run followed by an online `b4h update`
 # fetches what failed, for a release archive (no git), a checkout pinned to
-# a tag (never moved) and a branch (pulled). Prints ok/FAIL per case.
+# a tag and a branch from a custom origin. Prints ok/FAIL per case.
 # shellcheck disable=SC2319  # the $? after [[ ]] is the result checked
 set -u
 . "${BASH_SOURCE[0]%/*}/lib/fixture.bash"
 fixture_init
 fixture_components
 fixture_pin "$SRC"
+version=$(sed -n 's/^B4H_VERSION=//p' "$SRC/b4h.bash")
+printf '  "tag_name": "v%s"\n' "$version" >"$FAKE_NET/latest"
 
 start()   { in_home "$1" bash -i -c "${2:-true}" </dev/null 2>&1; }
 stamp()   { cat "$1/.cache/bash4humans/deps/ble.sh/.b4h-version" 2>/dev/null; }
@@ -105,7 +107,7 @@ offline_first() {   # offline_first HOME: install and start with the network off
 h=$(fixture_home archive)
 offline_first "$h"; check 'archive, offline first run: all 5 components failed, a start does not retry them' $?
 : >"$FAKE_LOG"; out=$(start "$h" 'b4h update; echo "status=$?"')
-[[ $out == *'not a git checkout'*status=0* ]] && all_present "$h"
+[[ $out == *'already up to date'*status=0* ]] && all_present "$h"
 check "archive: online b4h update fetches every component ($comps)" $? "$out"
 
 # a checkout pinned to a tag: update must neither pull nor move it
@@ -119,21 +121,22 @@ tagged=$(git -C "$h/.cache/bash4humans/b4h" rev-parse HEAD)
 touch "$FAKE_NET/OFFLINE"
 in_home "$h" env B4H_UNATTENDED=1 bash "$h/.cache/bash4humans/b4h/install.sh" >"$h.install.log" 2>&1
 check 'tag checkout: installer runs offline' $?
-grep -q 'pinned to v9.9.9; not updating' "$h.install.log"; check 'tag checkout: installer does not pull it' $?
+grep -q 'keeping custom checkout' "$h.install.log"; check 'tag checkout: installer does not pull it' $?
 rm -f "$FAKE_NET/OFFLINE"
 : >"$FAKE_LOG"; out=$(start "$h" 'b4h update; echo "status=$?"')
-[[ $out == *'pinned to v9.9.9; not pulling'*status=0* && $(git -C "$h/.cache/bash4humans/b4h" rev-parse HEAD) == "$tagged" ]] &&
+[[ $out == *'keeping custom checkout'*status=0* && $(git -C "$h/.cache/bash4humans/b4h" rev-parse HEAD) == "$tagged" ]] &&
   ! git -C "$h/.cache/bash4humans/b4h" symbolic-ref -q HEAD >/dev/null && ! grep -q '^git pull' "$FAKE_LOG" && all_present "$h"
 check 'tag checkout: b4h update keeps the tag (no pull, no switch) and fetches every component' $? "$out"
 
-# a branch that follows the remote: update pulls (as before)
+# A custom origin keeps its branch, even when the branch tracks upstream.
 h=$(fixture_home branch)
 git clone -q -b main "$o" "$h/.cache/bash4humans/b4h" 2>/dev/null
 git -C "$h/.cache/bash4humans/b4h" reset -q --hard HEAD~1
+prior=$(git -C "$h/.cache/bash4humans/b4h" rev-parse HEAD)
 offline_first "$h" B4H_SOURCE=; check 'branch checkout: offline first run' $?
 : >"$FAKE_LOG"; out=$(start "$h" 'b4h update; echo "status=$?"')
-[[ $out == *status=0* && $(git -C "$h/.cache/bash4humans/b4h" rev-parse HEAD) == $(git -C "$o" rev-parse main) ]] && all_present "$h"
-check 'branch checkout: b4h update pulls it and fetches every component' $? "$out"
+[[ $out == *status=0* && $(git -C "$h/.cache/bash4humans/b4h" rev-parse HEAD) == "$prior" ]] && all_present "$h"
+check 'branch checkout: b4h update preserves the custom origin and fetches every component' $? "$out"
 
 echo
 (( fails == 0 )) && echo 'deps-recovery: all passed' || echo "deps-recovery: $fails FAILED"
