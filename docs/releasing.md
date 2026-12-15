@@ -34,6 +34,51 @@ version, the job should pass and **publish** should be skipped. Manual runs
 never create tags or publish assets, even when dispatched against a tag.
 Only a push of a matching version tag can publish a release.
 
+## Reproduce the release binaries
+
+Use a clean checkout of the same commit on x86_64 Linux. Install rustup,
+a C linker, jq, file, GNU coreutils and qemu-aarch64. The GitHub comparison
+also uses the authenticated GitHub CLI. Run these commands from the repository
+root. The first command creates a temporary directory. The build installs
+the pinned official Rust toolchain and both musl targets through rustup,
+downloads the locked crates and writes the four release files to a new
+directory. It leaves the system compiler and the user's Cargo cache alone.
+
+```bash
+work=$(mktemp -d)
+tools/build-release.sh "$work/local"
+tools/verify-release.sh "$work/local"
+```
+
+CI builds twice with separate dependency and target directories. The release
+workflow uses the same scripts. A manual run retains the four files as the
+**verification** artefact for one day. To compare a successful manual run,
+replace RUN_ID with its numeric Actions run ID. Check that the first two
+commands print the same commit before downloading the artefact.
+
+```bash
+git rev-parse HEAD
+gh run view RUN_ID --json headSha --jq .headSha
+gh run download RUN_ID --name verification --dir "$work/github"
+tools/verify-release.sh "$work/local" "$work/github"
+```
+
+The verifier checks each SHA-256 manifest, scans for host paths and compares
+both binaries, the manifest and the licence text byte for byte. It executes
+only the local binaries, using QEMU for arm64. Expect the identical-build
+message and the same version twice. A failure exits with a non-zero status.
+On a mismatch, compare the compiler and LLVM versions in the logs, then use
+`cmp`, `readelf -SW` and `strings` to locate the differing data.
+
+The release pin in `tools/release/rust-toolchain.toml` is scoped to release
+builds. Update the pin and rerun both checks before adopting a new compiler.
+The compiler wrapper maps dependency paths to `/cargo` and the build tree
+to `/build/bash4humans`. Passing variable paths through `RUSTFLAGS` can
+change the result even when the final paths look identical.
+
+Compare builds made with the same procedure. The original v0.3.15 binaries
+predate path remapping and retain their published checksums.
+
 ## Steps
 
 1. Run the checks that CI cannot (they need zsh and Powerlevel10k; see
