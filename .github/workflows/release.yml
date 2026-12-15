@@ -10,6 +10,7 @@ name: release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write     # to create the release
@@ -23,14 +24,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: the tag matches every version number
+      - name: Check source versions and any pushed tag
         run: |
-          tag=${GITHUB_REF_NAME#v}
           b4h=$(sed -n 's/^B4H_VERSION=//p' b4h.bash)
           cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' tools/b4h-tool/Cargo.toml | head -1)
           conf=$(sed -n 's/^B4H_TOOL_VERSION=//p' versions.conf)
-          echo "tag $tag, b4h.bash $b4h, Cargo.toml $cargo, versions.conf $conf"
-          [[ $tag == "$b4h" && $tag == "$cargo" && $tag == "$conf" ]]
+          echo "b4h.bash $b4h, Cargo.toml $cargo, versions.conf $conf"
+          [[ -n $b4h && $b4h == "$cargo" && $b4h == "$conf" ]]
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            echo "Checking tag $GITHUB_REF_NAME"
+            [[ $GITHUB_REF_NAME == "v$b4h" ]]
+          fi
 
       - name: test and build (static, musl)
         working-directory: tools/b4h-tool
@@ -40,12 +44,17 @@ jobs:
           cargo build --locked --release --target x86_64-unknown-linux-musl
           cargo build --locked --release --target aarch64-unknown-linux-musl
 
+      - name: Install QEMU for ARM64 verification
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends qemu-user
+          qemu-aarch64 --version
+
       - name: collect, check that both run, checksums, licences
         run: |
           out=$RUNNER_TEMP/release; mkdir -p "$out"
           cp tools/b4h-tool/target/x86_64-unknown-linux-musl/release/b4h-tool "$out/b4h-tool-linux-amd64"
           cp tools/b4h-tool/target/aarch64-unknown-linux-musl/release/b4h-tool "$out/b4h-tool-linux-arm64"
-          sudo apt-get install -y -qq qemu-user >/dev/null
           "$out/b4h-tool-linux-amd64" --version
           qemu-aarch64 "$out/b4h-tool-linux-arm64" --version
           file "$out"/b4h-tool-linux-*
@@ -53,6 +62,7 @@ jobs:
           (cd "$out" && sha256sum b4h-tool-linux-amd64 b4h-tool-linux-arm64 >SHA256SUMS && cat SHA256SUMS)
 
       - name: publish
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -13,6 +13,27 @@ the tag equals all three of:
 - `version` in `tools/b4h-tool/Cargo.toml` (then `cargo build` to update `Cargo.lock`)
 - `B4H_TOOL_VERSION` in `versions.conf`
 
+## Verify a release without publishing
+
+In GitHub Actions, select **release**, choose **Run workflow**, select the
+branch to check and run it. To start the same check on `main` from a checkout,
+use the GitHub CLI.
+
+```bash
+gh workflow run release.yml --ref main
+```
+
+This starts a GitHub-hosted job. It checks that the three source versions
+agree, runs Rust tests and builds both static binaries. The runner refreshes
+its APT index before installing QEMU, then runs the amd64 binary natively
+and the arm64 binary under QEMU. It generates checksums and licence text
+in the runner's temporary directory.
+
+Check the selected commit in Actions. Both binaries should print the expected
+version, the job should pass and **publish** should be skipped. Manual runs
+never create tags or publish assets, even when dispatched against a tag.
+Only a push of a matching version tag can publish a release.
+
 ## Steps
 
 1. Run the checks that CI cannot (they need zsh and Powerlevel10k; see
