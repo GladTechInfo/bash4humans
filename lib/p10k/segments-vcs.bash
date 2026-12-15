@@ -110,6 +110,11 @@ _p9k_gs_query() {
   unset VCS_STATUS_RESULT
   [[ -n ${GITSTATUS_DAEMON_PID-} && -n ${_GITSTATUS_REQ_FD-} ]] || return 1
   local dir=$1 timeout=$2 cb=${4-}
+  # Only our two internal callbacks can travel over the daemon protocol.
+  case $cb in
+    ''|'_p9k_vcs_resume 0'|'_p9k_vcs_resume 1') ;;
+    *) return 1 ;;
+  esac
   if [[ -z ${GIT_DIR-} ]]; then
     [[ $dir == /* ]] || dir=$PWD/$dir
   elif [[ $GIT_DIR == /* ]]; then
@@ -192,7 +197,11 @@ _p9k_gs_response() {
   (( _p9k__gs_inflight > 0 && _p9k__gs_inflight-- ))
   # an answer nobody waits for any more: run its callback
   if [[ $VCS_STATUS_RESULT == *-async && ${resp[0]} == *' '?* ]]; then
-    eval "${resp[0]#* }"
+    case ${resp[0]#* } in
+      '_p9k_vcs_resume 0') _p9k_vcs_resume 0 ;;
+      '_p9k_vcs_resume 1') _p9k_vcs_resume 1 ;;
+      *) return 1 ;;
+    esac
   fi
   return 0
 }

@@ -70,8 +70,8 @@ fixture_components() {
   rm -rf -- "$c"; mkdir -p -- "$c"
   case $(uname -m) in x86_64|amd64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
   # fzf: a script that reports a version (and prints nothing for --bash)
-  printf '#!/bin/sh\n[ "$1" = --version ] && echo "0.75.0 (fixture)"\nexit 0\n' >"$c/fzf"; chmod +x "$c/fzf"
-  tar -C "$c" -czf "$FAKE_NET/fzf-0.75.0-linux_$arch.tar.gz" fzf
+  printf '#!/bin/sh\n[ "$1" = --version ] && echo "0.76.0 (fixture)"\nexit 0\n' >"$c/fzf"; chmod +x "$c/fzf"
+  tar -C "$c" -czf "$FAKE_NET/fzf-0.76.0-linux_$arch.tar.gz" fzf
   # bash-completion: defines its version only
   mkdir -p "$c/bash-completion-2.18.0"
   printf 'BASH_COMPLETION_VERSINFO=(2 18 0)\n' >"$c/bash-completion-2.18.0/bash_completion"
@@ -89,11 +89,11 @@ fixture_components() {
   printf ': >"$HOME/ble-loaded"\n' >"$c/ble-nightly/ble.sh"
   tar -C "$c" -cJf "$FAKE_NET/ble-nightly.tar.xz" ble-nightly
   {
-    echo "B4H_FZF_SHA256_$arch=$(sha256sum <"$FAKE_NET/fzf-0.75.0-linux_$arch.tar.gz" | cut -d' ' -f1)"
+    echo "B4H_FZF_SHA256_$arch=$(sha256sum <"$FAKE_NET/fzf-0.76.0-linux_$arch.tar.gz" | cut -d' ' -f1)"
     echo "B4H_BASHCOMP_SHA256=$(sha256sum <"$FAKE_NET/bash-completion-2.18.0.tar.xz" | cut -d' ' -f1)"
     echo "B4H_GITSTATUS_SHA256=$(sha256sum <"$FAKE_NET/v1.5.5.tar.gz" | cut -d' ' -f1)"
     echo "B4H_TOOL_SHA256_$arch="
-    echo 'B4H_FZF_VERSION=0.75.0 B4H_BASHCOMP_VERSION=2.18.0 B4H_GITSTATUS_VERSION=1.5.5'
+    echo 'B4H_FZF_VERSION=0.76.0 B4H_BASHCOMP_VERSION=2.18.0 B4H_GITSTATUS_VERSION=1.5.5'
   } >"$W/pins"
 }
 

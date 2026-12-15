@@ -120,6 +120,22 @@ for e in ble readline; do
   mk_env "$e"
   d=$T/$e
   echo "== $e"
+  if want fzf-keys && [[ $e == ble ]]; then
+    # Exercise the pinned release even when the host provides another fzf.
+    { printf 'PATH=%q:$PATH\n' "$DEPS/fzf/bin"; cat "$d/rc"; } >"$d/rc-keys"
+    RC=$d/rc-keys CPR=1 run_screen fzf-history "$e" 'echo history-marker\r' '\x12' 'history-marker' '\r'
+    grep -q '❯.*echo history-marker$' <<<"$SCREEN" && [[ $(grep -c 'echo history-marker' <<<"$SCREEN") == 2 ]]
+    check 'fzf Ctrl+R recalls history' "$?" "$SCREEN"
+    RC=$d/rc-keys CPR=1 run_screen fzf-file "$e" 'echo ' '\x14' 'a2.txt' '\r'
+    grep -q '❯.*echo .*a2.txt *$' <<<"$SCREEN"
+    check 'fzf Ctrl+T inserts a file' "$?" "$SCREEN"
+    RC=$d/rc-keys CPR=1 run_screen fzf-dir "$e" '\ec' 'two' '\r' 'pwd\r'
+    grep -Fxq "$d/work/two" <<<"$SCREEN"
+    check 'fzf Alt+C changes directory' "$?" "$SCREEN"
+    RC=$d/rc-keys CPR=1 run_screen fzf-zoom "$e" 'echo zoom-marker\r' '\x12' '\ez' '@10'
+    has 'zoom-marker' && ! grep -qx 'zoom-marker' <<<"$SCREEN"
+    check 'fzf Alt+Z expands history over the original screen' "$?" "$SCREEN"
+  fi
 
   if want alt-j; then
     run_screen alt-j "$e" 'echo gone-1' '\ej' 'echo kept-1\r'

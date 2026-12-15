@@ -37,3 +37,37 @@ _b4h_deps_at_start=1 run 'at start, no release' 1
 run 'install / update, no release' 1
 [[ -e $R/built ]] && echo 'ok    install / update: cargo run' || echo 'FAIL  install / update: cargo not run'
 rm -rf "$R" "$H"
+
+# Exercise the real unpack and installer path with a local gitstatus archive.
+(
+  set -e
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  export TMPDIR=$work/staging
+  B4H_HOME=$work/home B4H_GITSTATUS_VERSION=test
+  mkdir -p "$TMPDIR" "$B4H_HOME/deps" "$work/gitstatus-test"
+  cat >"$work/gitstatus-test/install" <<'SH'
+set -e
+test "$TMPDIR" = "$(dirname "$(dirname "$GITSTATUS_CACHE_DIR")")/private"
+test "$(stat -c %a "$TMPDIR")" = 700
+touch "$TMPDIR/probe"
+touch "$GITSTATUS_CACHE_DIR/../installed"
+SH
+  mkdir "$work/gitstatus-test/bin"
+  tar -czf "$work/gs.tar.gz" -C "$work" gitstatus-test
+  B4H_GITSTATUS_SHA256=$(sha256sum <"$work/gs.tar.gz" | cut -d' ' -f1)
+  # shellcheck disable=SC2329
+  _b4h_fetch() { cp "$work/gs.tar.gz" "$2"; }
+  _b4h_dep_gitstatus
+  [[ -f $B4H_HOME/deps/gitstatus/installed ]]
+  [[ -z $(ls -A "$TMPDIR") ]]
+  echo 'ok    isolated gitstatus installer and cleanup'
+  # A collision must fail before the installer runs and preserve the old copy.
+  mv "$B4H_HOME/deps/gitstatus/installed" "$B4H_HOME/deps/gitstatus/old"
+  mkdir "$work/private"
+  tar -czf "$work/gs.tar.gz" -C "$work" gitstatus-test private
+  B4H_GITSTATUS_SHA256=$(sha256sum <"$work/gs.tar.gz" | cut -d' ' -f1)
+  if _b4h_dep_gitstatus 2>/dev/null; then exit 1; fi
+  [[ -f $B4H_HOME/deps/gitstatus/old && -z $(ls -A "$TMPDIR") ]]
+  echo 'ok    private directory collision and cleanup'
+)

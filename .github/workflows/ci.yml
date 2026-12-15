@@ -62,6 +62,8 @@ jobs:
         run: bash tests/p10k/unit-time-locale.sh
       - name: pyenv and goenv version files with LF and CRLF
         run: bash tests/p10k/unit-version-files.sh
+      - name: Git prompt protocol and index thresholds
+        run: bash tests/p10k/unit-gitstatus.sh
       - name: the checksum checks of the downloads
         run: bash tests/unit-deps.sh | tee unit-deps.txt && ! grep -q FAIL unit-deps.txt
       - name: the installer's login-shell check and terminal scan

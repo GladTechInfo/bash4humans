@@ -184,7 +184,8 @@ _b4h_dep_gitstatus() {
   _b4h_say "fetching gitstatus $want"
   if _b4h_fetch "https://github.com/romkatv/gitstatus/archive/refs/tags/v$want.tar.gz" "$tmp/gs.tgz" &&
      _b4h_sha_ok "$tmp/gs.tgz" "$B4H_GITSTATUS_SHA256" && tar -xzf "$tmp/gs.tgz" -C "$tmp" &&
-     GITSTATUS_CACHE_DIR=$tmp/gitstatus-$want/bin sh "$tmp/gitstatus-$want/install" -f >/dev/null 2>&1; then
+     mkdir -m 700 -- "$tmp/private" &&
+     TMPDIR=$tmp/private GITSTATUS_CACHE_DIR=$tmp/gitstatus-$want/bin sh "$tmp/gitstatus-$want/install" -f >/dev/null 2>&1; then
     rm -rf -- "$dir" && mv -- "$tmp/gitstatus-$want" "$dir" && _b4h_stamp_set "$dir" "$want"
     rm -rf -- "$tmp"; return 0
   fi

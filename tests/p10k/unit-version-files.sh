@@ -20,5 +20,12 @@ for lang in python go; do
       failed=1
     fi
   done
+  printf '%s-1.2\r\n# comment\r\n%s-3.4' "$lang" "$lang" >"$file" || exit 1
+  if _p9k_read_pyenv_like_version_file "$file" "$lang-" && [[ $_p9k__ret == 1.2:3.4 ]]; then
+    printf 'PASS %s CRLF without final newline\n' "${file##*/}"
+  else
+    printf 'FAIL %s missing final newline\n' "${file##*/}" >&2
+    failed=1
+  fi
 done
 exit "$failed"
